@@ -15,6 +15,7 @@ namespace Harukoto.OpenOPPB.Editor
         public Transform LeftBone;
         public Transform RightBone;
         public bool ApplyPresetIfAvailable;
+        public bool KeepExistingBreastPhysics;
         public string ApiBaseUrl;
         public OppbSettings OverrideSettings;
     }
@@ -53,13 +54,6 @@ namespace Harukoto.OpenOPPB.Editor
             if (boneError != null)
             {
                 result.Message = boneError;
-                return result;
-            }
-
-            var foreignError = FindForeignComponent(request.LeftBone, request.RightBone);
-            if (foreignError != null)
-            {
-                result.Message = foreignError;
                 return result;
             }
 
@@ -135,8 +129,6 @@ namespace Harukoto.OpenOPPB.Editor
             var root = rootObject.AddComponent<OpenOppbRoot>();
             var variants = BuildVariants(rootObject.transform, avatar.transform, request, settings);
             BuildAuthoring(rootObject.transform, request, settings);
-            ApplyBreastConstraints(request.LeftBone, variants, true);
-            ApplyBreastConstraints(request.RightBone, variants, false);
             var leftPath = AvatarBoneDetector.PathFromRoot(avatar.transform, request.LeftBone);
             var rightPath = AvatarBoneDetector.PathFromRoot(avatar.transform, request.RightBone);
             var animator = AnimatorFactory.Build(
@@ -199,6 +191,61 @@ namespace Harukoto.OpenOPPB.Editor
             }
 
             return null;
+        }
+
+        public static bool HasExistingBreastPhysics(
+            VRCAvatarDescriptor avatar,
+            Transform left,
+            Transform right
+        )
+        {
+            if (avatar == null || left == null || right == null)
+            {
+                return false;
+            }
+
+            var physBones = avatar.GetComponentsInChildren<VRCPhysBone>(true);
+            for (var i = 0; i < physBones.Length; i++)
+            {
+                if (
+                    physBones[i].transform == left
+                    || physBones[i].rootTransform == left
+                    || physBones[i].transform == right
+                    || physBones[i].rootTransform == right
+                )
+                {
+                    return true;
+                }
+            }
+
+            return HasConstraint(left) || HasConstraint(right);
+        }
+
+        static bool HasConstraint(Transform bone)
+        {
+            var components = bone.GetComponents<Component>();
+            for (var i = 0; i < components.Length; i++)
+            {
+                var component = components[i];
+                if (component == null || component is OpenOppbMarker)
+                {
+                    continue;
+                }
+
+                var type = component.GetType();
+                if (
+                    component is UnityEngine.Animations.IConstraint
+                    || (
+                        type.Namespace != null
+                        && type.Namespace.StartsWith("VRC.SDK3.Dynamics.Constraint")
+                    )
+                )
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         public static OppbSettings ReadAuthoring(
@@ -282,34 +329,6 @@ namespace Harukoto.OpenOPPB.Editor
             return PresetApply.Clone(loaded);
         }
 
-        static string FindForeignComponent(Transform left, Transform right)
-        {
-            var leftError = FindForeignOnBone(left);
-            if (leftError != null)
-            {
-                return leftError;
-            }
-
-            return FindForeignOnBone(right);
-        }
-
-        static string FindForeignOnBone(Transform bone)
-        {
-            var marker = bone.GetComponent<OpenOppbMarker>();
-            var constraint = bone.GetComponent<VRCParentConstraint>();
-            if (constraint != null && marker == null)
-            {
-                return "既存のParent Constraintがあるため導入を中止しました";
-            }
-
-            if (bone.GetComponent<VRCPhysBone>() != null)
-            {
-                return "既存のPhysBoneがあるため導入を中止しました";
-            }
-
-            return null;
-        }
-
         static void FillRoot(
             OpenOppbRoot root,
             VRCAvatarDescriptor avatar,
@@ -344,6 +363,7 @@ namespace Harukoto.OpenOPPB.Editor
             root.UsedPreset = result.UsedPreset;
             root.PresetSource = result.PresetSource;
             root.AppliedSettingsJson = JsonUtility.ToJson(settings);
+            root.KeepExistingBreastPhysics = request.KeepExistingBreastPhysics;
         }
 
         static void RemoveExisting(Transform avatar)
@@ -593,44 +613,6 @@ namespace Harukoto.OpenOPPB.Editor
             handle.transform.SetParent(parent, true);
             handle.transform.position = world;
             return handle.transform;
-        }
-
-        static void ApplyBreastConstraints(Transform breast, VariantBones variants, bool left)
-        {
-            var constraint = breast.GetComponent<VRCParentConstraint>();
-            if (constraint == null)
-            {
-                constraint = Undo.AddComponent<VRCParentConstraint>(breast.gameObject);
-            }
-            else
-            {
-                Undo.RecordObject(constraint, "Install OpenOPPB");
-            }
-
-            constraint.ClearSources();
-            AddSource(constraint, left ? variants.WeakLeft : variants.WeakRight, 1f);
-            AddSource(constraint, left ? variants.StrongLeft : variants.StrongRight, 0f);
-            AddSource(constraint, left ? variants.WeakGravityLeft : variants.WeakGravityRight, 0f);
-            AddSource(
-                constraint,
-                left ? variants.StrongGravityLeft : variants.StrongGravityRight,
-                0f
-            );
-            AddSource(constraint, left ? variants.OffLeft : variants.OffRight, 0f);
-            constraint.IsActive = true;
-            constraint.Locked = true;
-            constraint.GlobalWeight = 1f;
-            var marker = breast.GetComponent<OpenOppbMarker>();
-            if (marker == null)
-            {
-                marker = Undo.AddComponent<OpenOppbMarker>(breast.gameObject);
-            }
-            else
-            {
-                Undo.RecordObject(marker, "Install OpenOPPB");
-            }
-
-            marker.Kind = MarkerKindParent;
         }
 
         static void AddSource(VRCParentConstraint constraint, Transform target, float weight)

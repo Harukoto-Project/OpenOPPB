@@ -14,6 +14,7 @@ namespace Harukoto.OpenOPPB.Editor
         string _status = "アバターを選んでインストールしてください。プリセットは任意です。";
         string _apiBaseUrl = PresetClient.DefaultBaseUrl;
         bool _tryPreset;
+        bool _keepExistingBreastPhysics;
         Vector2 _scroll;
 
         void OnGUI()
@@ -50,6 +51,20 @@ namespace Harukoto.OpenOPPB.Editor
                 EditorGUILayout.ObjectField("左", _leftBone, typeof(Transform), true);
             _rightBone = (Transform)
                 EditorGUILayout.ObjectField("右", _rightBone, typeof(Transform), true);
+            if (OpenOppbInstaller.HasExistingBreastPhysics(_avatar, _leftBone, _rightBone))
+            {
+                EditorGUILayout.HelpBox(
+                    _keepExistingBreastPhysics
+                        ? "既存の胸PhysBoneまたは制約を検出しました。置き換えずに併用し、つぶれ機能のみ適用します。"
+                        : "既存の胸PhysBoneまたは制約を検出しました。ビルド時にOpenOPPBへ置き換えます。",
+                    MessageType.Info
+                );
+            }
+
+            _keepExistingBreastPhysics = EditorGUILayout.Toggle(
+                "置き換えずに併用する（つぶれ機能のみ適用）",
+                _keepExistingBreastPhysics
+            );
             if (_detected != null && !_detected.FoundBoth)
             {
                 EditorGUILayout.HelpBox(
@@ -119,6 +134,12 @@ namespace Harukoto.OpenOPPB.Editor
                 _rightBone = _detected.Right;
             }
 
+            var installed =
+                _avatar != null ? _avatar.transform.Find(OpenOppbInstaller.RootName) : null;
+            var installedRoot = installed != null ? installed.GetComponent<OpenOppbRoot>() : null;
+            _keepExistingBreastPhysics =
+                installedRoot != null && installedRoot.KeepExistingBreastPhysics;
+
             if (_detected.FoundBoth)
             {
                 _status = "胸ボーンを検出しました。インストールできます。";
@@ -148,6 +169,7 @@ namespace Harukoto.OpenOPPB.Editor
             request.LeftBone = _leftBone;
             request.RightBone = _rightBone;
             request.ApplyPresetIfAvailable = tryPreset || _tryPreset;
+            request.KeepExistingBreastPhysics = _keepExistingBreastPhysics;
             request.ApiBaseUrl = _apiBaseUrl;
             var result = OpenOppbInstaller.Install(request);
             _status = result.Message;
