@@ -114,33 +114,47 @@ namespace Harukoto.OpenOPPB.Editor
             Undo.SetCurrentGroupName("Install OpenOPPB");
             RemoveOwnedConstraints(avatar.transform);
             RemoveExisting(avatar.transform);
-            var uniqueKey =
-                identity.IdentityHash.Length >= 12
-                    ? identity.IdentityHash.Substring(0, 12)
-                    : identity.IdentityHash;
             var folder = GeneratedAssetWriter.EnsureFolder(
                 avatar.gameObject.name,
-                uniqueKey,
-                existingFolder
+                existingFolder,
+                avatar.transform
             );
             var rootObject = new GameObject(RootName);
             Undo.RegisterCreatedObjectUndo(rootObject, "Install OpenOPPB");
             rootObject.transform.SetParent(avatar.transform, false);
             var root = rootObject.AddComponent<OpenOppbRoot>();
-            var variants = BuildVariants(rootObject.transform, avatar.transform, request, settings);
+            if (!request.KeepExistingBreastPhysics)
+            {
+                BuildVariants(rootObject.transform, avatar.transform, request, settings);
+            }
+
             BuildAuthoring(rootObject.transform, request, settings);
             var leftPath = AvatarBoneDetector.PathFromRoot(avatar.transform, request.LeftBone);
             var rightPath = AvatarBoneDetector.PathFromRoot(avatar.transform, request.RightBone);
+            var leftPrefix = request.KeepExistingBreastPhysics
+                ? FindBreastPhysBoneParameter(avatar.transform, request.LeftBone)
+                : "OP_PB_L";
+            var rightPrefix = request.KeepExistingBreastPhysics
+                ? FindBreastPhysBoneParameter(avatar.transform, request.RightBone)
+                : "OP_PB_R";
             var animator = AnimatorFactory.Build(
                 folder,
                 settings,
                 leftPath,
                 rightPath,
                 leftRest,
-                rightRest
+                rightRest,
+                request.KeepExistingBreastPhysics,
+                leftPrefix,
+                rightPrefix
             );
-            var menu = MenuFactory.Build(folder);
-            AttachModularAvatar(rootObject, animator.Controller, menu);
+            var menu = MenuFactory.Build(folder, request.KeepExistingBreastPhysics);
+            AttachModularAvatar(
+                rootObject,
+                animator.Controller,
+                menu,
+                request.KeepExistingBreastPhysics
+            );
             FillRoot(
                 root,
                 avatar,
@@ -208,10 +222,8 @@ namespace Harukoto.OpenOPPB.Editor
             for (var i = 0; i < physBones.Length; i++)
             {
                 if (
-                    physBones[i].transform == left
-                    || physBones[i].rootTransform == left
-                    || physBones[i].transform == right
-                    || physBones[i].rootTransform == right
+                    PhysBoneAffectsBone(physBones[i], left)
+                    || PhysBoneAffectsBone(physBones[i], right)
                 )
                 {
                     return true;
@@ -219,6 +231,85 @@ namespace Harukoto.OpenOPPB.Editor
             }
 
             return HasConstraint(left) || HasConstraint(right);
+        }
+
+        public static Transform EffectivePhysBoneRoot(VRCPhysBone physBone)
+        {
+            if (physBone == null)
+            {
+                return null;
+            }
+
+            return physBone.rootTransform != null ? physBone.rootTransform : physBone.transform;
+        }
+
+        public static bool PhysBoneAffectsBone(VRCPhysBone physBone, Transform bone)
+        {
+            var root = EffectivePhysBoneRoot(physBone);
+            if (root == null || bone == null)
+            {
+                return false;
+            }
+
+            if (IsIgnoredByPhysBone(physBone, bone))
+            {
+                return false;
+            }
+
+            return root == bone || root.IsChildOf(bone) || bone.IsChildOf(root);
+        }
+
+        public static bool IsBreastLocalPhysBone(VRCPhysBone physBone, Transform bone)
+        {
+            var root = EffectivePhysBoneRoot(physBone);
+            return root != null && bone != null && (root == bone || root.IsChildOf(bone));
+        }
+
+        static bool IsIgnoredByPhysBone(VRCPhysBone physBone, Transform bone)
+        {
+            if (physBone.ignoreTransforms == null)
+            {
+                return false;
+            }
+
+            for (var i = 0; i < physBone.ignoreTransforms.Count; i++)
+            {
+                var ignored = physBone.ignoreTransforms[i];
+                if (ignored != null && (bone == ignored || bone.IsChildOf(ignored)))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        public static string FindBreastPhysBoneParameter(Transform avatar, Transform bone)
+        {
+            if (avatar == null || bone == null)
+            {
+                return string.Empty;
+            }
+
+            var owned = avatar.Find(RootName);
+            var physBones = avatar.GetComponentsInChildren<VRCPhysBone>(true);
+            for (var i = 0; i < physBones.Length; i++)
+            {
+                var physBone = physBones[i];
+                if (
+                    physBone == null
+                    || string.IsNullOrEmpty(physBone.parameter)
+                    || !IsBreastLocalPhysBone(physBone, bone)
+                    || (owned != null && physBone.transform.IsChildOf(owned))
+                )
+                {
+                    continue;
+                }
+
+                return physBone.parameter;
+            }
+
+            return string.Empty;
         }
 
         static bool HasConstraint(Transform bone)
@@ -348,6 +439,8 @@ namespace Harukoto.OpenOPPB.Editor
                 avatar.transform,
                 request.RightBone
             );
+            root.LeftBone = request.LeftBone;
+            root.RightBone = request.RightBone;
             root.GeneratedFolder = folder;
             root.BreastSize = settings.BreastSize;
             root.ColliderRadius = settings.ColliderRadius;
@@ -626,19 +719,25 @@ namespace Harukoto.OpenOPPB.Editor
         static void AttachModularAvatar(
             GameObject root,
             RuntimeAnimatorController controller,
-            VRC.SDK3.Avatars.ScriptableObjects.VRCExpressionsMenu menu
+            VRC.SDK3.Avatars.ScriptableObjects.VRCExpressionsMenu menu,
+            bool squishOnly
         )
         {
             var parameters = root.AddComponent<ModularAvatarParameters>();
-            parameters.parameters.Add(MakeParam("OpenOPPB_Mode", ParameterSyncType.Int, 1f, true));
             parameters.parameters.Add(
                 MakeParam("OpenOPPB_Squish", ParameterSyncType.Bool, 1f, true)
             );
-            parameters.parameters.Add(
-                MakeParam("OpenOPPB_Gravity", ParameterSyncType.Bool, 0f, true)
-            );
-            parameters.parameters.Add(MakePrefix("OP_PB_L"));
-            parameters.parameters.Add(MakePrefix("OP_PB_R"));
+            if (!squishOnly)
+            {
+                parameters.parameters.Add(
+                    MakeParam("OpenOPPB_Mode", ParameterSyncType.Int, 1f, true)
+                );
+                parameters.parameters.Add(
+                    MakeParam("OpenOPPB_Gravity", ParameterSyncType.Bool, 0f, true)
+                );
+                parameters.parameters.Add(MakePrefix("OP_PB_L"));
+                parameters.parameters.Add(MakePrefix("OP_PB_R"));
+            }
             var merge = root.AddComponent<ModularAvatarMergeAnimator>();
             merge.animator = controller;
             merge.layerType = VRCAvatarDescriptor.AnimLayerType.FX;

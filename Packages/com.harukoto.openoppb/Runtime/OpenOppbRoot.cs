@@ -10,6 +10,8 @@ namespace Harukoto.OpenOPPB
         public string IdentityHash;
         public string LeftBonePath;
         public string RightBonePath;
+        public Transform LeftBone;
+        public Transform RightBone;
         public string GeneratedFolder;
         public float BreastSize;
         public float ColliderRadius;

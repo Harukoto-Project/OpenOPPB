@@ -17,6 +17,11 @@ namespace Harukoto.OpenOPPB.Editor
         bool _keepExistingBreastPhysics;
         Vector2 _scroll;
 
+        void OnEnable()
+        {
+            RestoreInstalledOptions();
+        }
+
         void OnGUI()
         {
             _scroll = EditorGUILayout.BeginScrollView(_scroll);
@@ -33,6 +38,7 @@ namespace Harukoto.OpenOPPB.Editor
                 _leftBone = null;
                 _rightBone = null;
                 RefreshDetection();
+                RestoreInstalledOptions();
             }
 
             if (_avatar != null && GUILayout.Button("胸ボーンを再検出"))
@@ -134,12 +140,6 @@ namespace Harukoto.OpenOPPB.Editor
                 _rightBone = _detected.Right;
             }
 
-            var installed =
-                _avatar != null ? _avatar.transform.Find(OpenOppbInstaller.RootName) : null;
-            var installedRoot = installed != null ? installed.GetComponent<OpenOppbRoot>() : null;
-            _keepExistingBreastPhysics =
-                installedRoot != null && installedRoot.KeepExistingBreastPhysics;
-
             if (_detected.FoundBoth)
             {
                 _status = "胸ボーンを検出しました。インストールできます。";
@@ -148,6 +148,15 @@ namespace Harukoto.OpenOPPB.Editor
             {
                 _status = "胸ボーンを手動で指定してください。";
             }
+        }
+
+        void RestoreInstalledOptions()
+        {
+            var installed =
+                _avatar != null ? _avatar.transform.Find(OpenOppbInstaller.RootName) : null;
+            var installedRoot = installed != null ? installed.GetComponent<OpenOppbRoot>() : null;
+            _keepExistingBreastPhysics =
+                installedRoot != null && installedRoot.KeepExistingBreastPhysics;
         }
 
         void RunInstall(bool tryPreset)

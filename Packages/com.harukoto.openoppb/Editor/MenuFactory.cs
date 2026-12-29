@@ -6,7 +6,7 @@ namespace Harukoto.OpenOPPB.Editor
 {
     public static class MenuFactory
     {
-        public static VRCExpressionsMenu Build(string folder)
+        public static VRCExpressionsMenu Build(string folder, bool squishOnly)
         {
             var menuPath = folder + "/OpenOPPB_Menu.asset";
             var existing = AssetDatabase.LoadAssetAtPath<VRCExpressionsMenu>(menuPath);
@@ -26,12 +26,15 @@ namespace Harukoto.OpenOPPB.Editor
             inner.name = "OpenOPPB_Inner";
             inner.controls = new System.Collections.Generic.List<VRCExpressionsMenu.Control>();
             inner.controls.Add(MakeToggle("つぶれ", "OpenOPPB_Squish", 1));
-            inner.controls.Add(MakeToggle("重力強調", "OpenOPPB_Gravity", 1));
-            inner.controls.Add(MakeToggle("揺れオフ", "OpenOPPB_Mode", 0));
-            inner.controls.Add(MakeToggle("弱減衰", "OpenOPPB_Mode", 1));
-            inner.controls.Add(MakeToggle("強減衰", "OpenOPPB_Mode", 2));
-            inner.controls.Add(MakeToggle("弱減衰と重力", "OpenOPPB_Mode", 3));
-            inner.controls.Add(MakeToggle("強減衰と重力", "OpenOPPB_Mode", 4));
+            if (!squishOnly)
+            {
+                inner.controls.Add(MakeToggle("重力強調", "OpenOPPB_Gravity", 1));
+                inner.controls.Add(MakeToggle("揺れオフ", "OpenOPPB_Mode", 0));
+                inner.controls.Add(MakeToggle("弱減衰", "OpenOPPB_Mode", 1));
+                inner.controls.Add(MakeToggle("強減衰", "OpenOPPB_Mode", 2));
+                inner.controls.Add(MakeToggle("弱減衰と重力", "OpenOPPB_Mode", 3));
+                inner.controls.Add(MakeToggle("強減衰と重力", "OpenOPPB_Mode", 4));
+            }
             AssetDatabase.CreateAsset(inner, innerPath);
             var root = ScriptableObject.CreateInstance<VRCExpressionsMenu>();
             root.name = "OpenOPPB_Menu";

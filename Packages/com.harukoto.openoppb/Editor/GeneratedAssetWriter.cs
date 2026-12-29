@@ -10,28 +10,26 @@ namespace Harukoto.OpenOPPB.Editor
 
         public static string EnsureFolder(
             string avatarName,
-            string uniqueKey,
-            string existingFolder
+            string existingFolder,
+            Transform avatar
         )
         {
-            if (IsOwnedFolder(existingFolder))
+            if (IsOwnedFolder(existingFolder) && !FolderUsedByOtherAvatar(existingFolder, avatar))
             {
                 return existingFolder;
             }
 
-            var safe = Sanitize(avatarName) + "-" + Sanitize(uniqueKey);
             if (!AssetDatabase.IsValidFolder(RootFolder))
             {
                 AssetDatabase.CreateFolder("Assets", "OpenOPPB Generated");
             }
 
-            var folder = RootFolder + "/" + safe;
-            if (!AssetDatabase.IsValidFolder(folder))
-            {
-                AssetDatabase.CreateFolder(RootFolder, safe);
-            }
-
-            return folder;
+            var uniquePath = AssetDatabase.GenerateUniqueAssetPath(
+                RootFolder + "/" + Sanitize(avatarName)
+            );
+            var folderName = Path.GetFileName(uniquePath);
+            AssetDatabase.CreateFolder(RootFolder, folderName);
+            return RootFolder + "/" + folderName;
         }
 
         public static bool IsOwnedFolder(string folder)
@@ -39,6 +37,26 @@ namespace Harukoto.OpenOPPB.Editor
             return !string.IsNullOrEmpty(folder)
                 && folder.StartsWith(RootFolder + "/")
                 && AssetDatabase.IsValidFolder(folder);
+        }
+
+        static bool FolderUsedByOtherAvatar(string folder, Transform avatar)
+        {
+            var roots = Resources.FindObjectsOfTypeAll<OpenOppbRoot>();
+            for (var i = 0; i < roots.Length; i++)
+            {
+                var root = roots[i];
+                if (root == null || root.GeneratedFolder != folder)
+                {
+                    continue;
+                }
+
+                if (avatar == null || !root.transform.IsChildOf(avatar))
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         public static T SaveAsset<T>(T asset, string path)

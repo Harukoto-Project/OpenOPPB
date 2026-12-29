@@ -1,6 +1,8 @@
+using System.Collections.Generic;
 using nadena.dev.ndmf;
 using UnityEngine;
 using UnityEngine.Animations;
+using UnityEngine.UIElements;
 using VRC.Dynamics;
 using VRC.SDK3.Dynamics.Constraint.Components;
 using VRC.SDK3.Dynamics.PhysBone.Components;
@@ -24,6 +26,7 @@ namespace Harukoto.OpenOPPB.Editor
         protected override void Configure()
         {
             InPhase(BuildPhase.Transforming)
+                .BeforePlugin("nadena.dev.modular-avatar")
                 .Run("OpenOPPB", ctx => OpenOppbBuildPass.Apply(ctx.AvatarRootObject));
         }
     }
@@ -43,26 +46,44 @@ namespace Harukoto.OpenOPPB.Editor
                 return;
             }
 
-            ReplaceBreastPhysics(avatarRoot.transform, root, root.LeftBonePath, true);
-            ReplaceBreastPhysics(avatarRoot.transform, root, root.RightBonePath, false);
+            ReplaceBreastPhysics(
+                avatarRoot.transform,
+                root,
+                root.LeftBone,
+                root.LeftBonePath,
+                true
+            );
+            ReplaceBreastPhysics(
+                avatarRoot.transform,
+                root,
+                root.RightBone,
+                root.RightBonePath,
+                false
+            );
         }
 
         static void ReplaceBreastPhysics(
             Transform avatar,
             OpenOppbRoot root,
+            Transform bone,
             string path,
             bool left
         )
         {
-            if (string.IsNullOrEmpty(path))
+            if (bone == null && !string.IsNullOrEmpty(path))
             {
-                return;
+                bone = avatar.Find(path);
             }
 
-            var bone = avatar.Find(path);
             var variants = root.transform.Find("Variants");
             if (bone == null || variants == null)
             {
+                ErrorReport.ReportError(
+                    new OpenOppbBuildMessage(
+                        "OpenOPPBの胸ボーンまたはVariantsが見つからないため、置き換えを中止しました",
+                        ErrorSeverity.NonFatal
+                    )
+                );
                 return;
             }
 
@@ -75,10 +96,33 @@ namespace Harukoto.OpenOPPB.Editor
                     continue;
                 }
 
-                if (physBone.transform == bone || physBone.rootTransform == bone)
+                if (!OpenOppbInstaller.PhysBoneAffectsBone(physBone, bone))
+                {
+                    continue;
+                }
+
+                if (OpenOppbInstaller.IsBreastLocalPhysBone(physBone, bone))
                 {
                     physBone.enabled = false;
+                    continue;
                 }
+
+                if (physBone.ignoreTransforms == null)
+                {
+                    physBone.ignoreTransforms = new List<Transform>();
+                }
+
+                if (!physBone.ignoreTransforms.Contains(bone))
+                {
+                    physBone.ignoreTransforms.Add(bone);
+                }
+
+                ErrorReport.ReportError(
+                    new OpenOppbBuildMessage(
+                        "親側のPhysBoneが胸ボーンへ影響するため、胸ボーンを除外対象へ追加しました",
+                        ErrorSeverity.Information
+                    )
+                );
             }
 
             var marker = bone.GetComponent<OpenOppbMarker>();
@@ -144,6 +188,35 @@ namespace Harukoto.OpenOPPB.Editor
             source.SourceTransform = target;
             source.Weight = weight;
             constraint.AddSource(source);
+        }
+    }
+
+    sealed class OpenOppbBuildMessage : IError
+    {
+        readonly string _message;
+        readonly ErrorSeverity _severity;
+
+        public OpenOppbBuildMessage(string message, ErrorSeverity severity)
+        {
+            _message = message;
+            _severity = severity;
+        }
+
+        public ErrorSeverity Severity
+        {
+            get { return _severity; }
+        }
+
+        public void AddReference(ObjectReference obj) { }
+
+        public VisualElement CreateVisualElement(ErrorReport report)
+        {
+            return new Label(_message);
+        }
+
+        public string ToMessage()
+        {
+            return _message;
         }
     }
 }

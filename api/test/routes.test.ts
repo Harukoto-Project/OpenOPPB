@@ -102,6 +102,32 @@ describe('routes', () => {
     expect(response.status).toBe(404);
   });
 
+  it('limits new avatars per sender', async () => {
+    const { app } = makeApp(40);
+    for (let index = 0; index < 32; index += 1) {
+      const avatarId = `avatarhash${String(index).padStart(2, '0')}`;
+      const response = await postReport(
+        app,
+        '8.8.4.4',
+        report({ avatarId, identityHash: avatarId }),
+      );
+      expect(response.status).toBe(201);
+    }
+    const blocked = await postReport(
+      app,
+      '8.8.4.4',
+      report({ avatarId: 'avatarhash32', identityHash: 'avatarhash32' }),
+    );
+    expect(blocked.status).toBe(409);
+    expect(await blocked.json()).toEqual({ error: 'avatar limit exceeded' });
+    const updated = await postReport(
+      app,
+      '8.8.4.4',
+      report({ avatarId: 'avatarhash00', identityHash: 'avatarhash00' }),
+    );
+    expect(updated.status).toBe(201);
+  });
+
   it('enforces per-ip rate limits', async () => {
     const { app } = makeApp(1);
     const first = await postReport(app, '8.8.8.8', report());

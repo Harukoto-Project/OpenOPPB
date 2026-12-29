@@ -9,6 +9,8 @@ import type {
 
 export const MIN_DISTINCT_SENDERS = 3;
 export const MAX_REPORTS_PER_AVATAR = 64;
+export const MAX_AVATARS_PER_SENDER = 32;
+export const UNPUBLISHED_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
 export type InsertReportResult =
   | {
@@ -107,6 +109,12 @@ export class MemoryStore implements Store {
     if (existingIndex < 0 && list.length >= MAX_REPORTS_PER_AVATAR) {
       return { ok: false, status: 409, error: 'report limit exceeded' };
     }
+    if (
+      existingIndex < 0 &&
+      this.avatarCountForSender(senderHash) >= MAX_AVATARS_PER_SENDER
+    ) {
+      return { ok: false, status: 409, error: 'avatar limit exceeded' };
+    }
     const next: StoredReport = { report, senderHash, createdAt: nowMs };
     if (existingIndex >= 0) {
       list[existingIndex] = next;
@@ -181,9 +189,23 @@ export class MemoryStore implements Store {
     nowMs: number,
   ): Promise<{ allowed: boolean; remaining: number; retryAfterSec: number }> {
     const key = `${ipHash}:${windowId(nowMs, config.windowSec)}`;
-    const next = (this.limits.get(key) ?? 0) + 1;
+    const current = this.limits.get(key) ?? 0;
+    if (current >= config.max) {
+      return evaluateRateLimit(current + 1, config, nowMs);
+    }
+    const next = current + 1;
     this.limits.set(key, next);
     return evaluateRateLimit(next, config, nowMs);
+  }
+
+  private avatarCountForSender(senderHash: string): number {
+    let count = 0;
+    for (const entries of this.reports.values()) {
+      if (entries.some((entry) => entry.senderHash === senderHash)) {
+        count += 1;
+      }
+    }
+    return count;
   }
 }
 
@@ -200,32 +222,78 @@ export class D1Store implements Store {
       .bind(report.avatarId, senderHash)
       .first<{ id: string }>();
     if (!existing) {
-      const countRow = await this.db
-        .prepare('SELECT COUNT(*) AS count FROM reports WHERE avatar_id = ?')
-        .bind(report.avatarId)
+      const avatarCount = await this.db
+        .prepare(
+          'SELECT COUNT(DISTINCT avatar_id) AS count FROM reports WHERE sender_hash = ?',
+        )
+        .bind(senderHash)
         .first<{ count: number }>();
-      if ((countRow?.count ?? 0) >= MAX_REPORTS_PER_AVATAR) {
-        return { ok: false, status: 409, error: 'report limit exceeded' };
+      if ((avatarCount?.count ?? 0) >= MAX_AVATARS_PER_SENDER) {
+        return { ok: false, status: 409, error: 'avatar limit exceeded' };
       }
     }
 
     const id = existing?.id ?? crypto.randomUUID();
-    await this.db
-      .prepare(
-        'INSERT INTO reports (id, avatar_id, avatar_name, identity_hash, sender_hash, payload, created_at) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(avatar_id, sender_hash) DO UPDATE SET avatar_name = excluded.avatar_name, identity_hash = excluded.identity_hash, payload = excluded.payload, created_at = excluded.created_at',
-      )
-      .bind(
-        id,
-        report.avatarId,
-        report.avatarName,
-        report.identityHash,
-        senderHash,
-        JSON.stringify(report),
-        nowMs,
-      )
-      .run();
+    const inserted = existing
+      ? await this.db
+          .prepare(
+            'UPDATE reports SET avatar_name = ?, identity_hash = ?, payload = ?, created_at = ? WHERE avatar_id = ? AND sender_hash = ?',
+          )
+          .bind(
+            report.avatarName,
+            report.identityHash,
+            JSON.stringify(report),
+            nowMs,
+            report.avatarId,
+            senderHash,
+          )
+          .run()
+      : await this.db
+          .prepare(
+            'INSERT INTO reports (id, avatar_id, avatar_name, identity_hash, sender_hash, payload, created_at) SELECT ?, ?, ?, ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM reports WHERE avatar_id = ?) < ?',
+          )
+          .bind(
+            id,
+            report.avatarId,
+            report.avatarName,
+            report.identityHash,
+            senderHash,
+            JSON.stringify(report),
+            nowMs,
+            report.avatarId,
+            MAX_REPORTS_PER_AVATAR,
+          )
+          .run();
+    if (!existing && (inserted.meta.changes ?? 0) === 0) {
+      const raced = await this.db
+        .prepare(
+          'SELECT id FROM reports WHERE avatar_id = ? AND sender_hash = ?',
+        )
+        .bind(report.avatarId, senderHash)
+        .first<{ id: string }>();
+      if (!raced) {
+        return { ok: false, status: 409, error: 'report limit exceeded' };
+      }
+      await this.db
+        .prepare(
+          'UPDATE reports SET avatar_name = ?, identity_hash = ?, payload = ?, created_at = ? WHERE avatar_id = ? AND sender_hash = ?',
+        )
+        .bind(
+          report.avatarName,
+          report.identityHash,
+          JSON.stringify(report),
+          nowMs,
+          report.avatarId,
+          senderHash,
+        )
+        .run();
+    }
 
     for (let attempt = 0; attempt < 3; attempt += 1) {
+      const current = await this.db
+        .prepare('SELECT revision FROM presets WHERE avatar_id = ?')
+        .bind(report.avatarId)
+        .first<{ revision: number }>();
       const rows = await this.db
         .prepare(
           'SELECT payload FROM reports WHERE avatar_id = ? ORDER BY created_at ASC LIMIT ?',
@@ -240,10 +308,6 @@ export class D1Store implements Store {
         throw new Error('preset aggregation failed');
       }
       const published = reports.length >= MIN_DISTINCT_SENDERS ? 1 : 0;
-      const current = await this.db
-        .prepare('SELECT revision FROM presets WHERE avatar_id = ?')
-        .bind(report.avatarId)
-        .first<{ revision: number }>();
       if (!current) {
         try {
           await this.db
@@ -345,6 +409,15 @@ export class D1Store implements Store {
     nowMs: number,
   ): Promise<{ allowed: boolean; remaining: number; retryAfterSec: number }> {
     const currentWindow = windowId(nowMs, config.windowSec);
+    const existing = await this.db
+      .prepare(
+        'SELECT count FROM rate_limits WHERE ip_hash = ? AND window_id = ?',
+      )
+      .bind(ipHash, currentWindow)
+      .first<{ count: number }>();
+    if ((existing?.count ?? 0) >= config.max) {
+      return evaluateRateLimit((existing?.count ?? 0) + 1, config, nowMs);
+    }
     const row = await this.db
       .prepare(
         'INSERT INTO rate_limits (ip_hash, window_id, count) VALUES (?, ?, 1) ON CONFLICT(ip_hash, window_id) DO UPDATE SET count = count + 1 RETURNING count',
@@ -352,6 +425,19 @@ export class D1Store implements Store {
       .bind(ipHash, currentWindow)
       .first<{ count: number }>();
     return evaluateRateLimit(row?.count ?? 1, config, nowMs);
+  }
+
+  async purgeUnpublished(beforeMs: number): Promise<void> {
+    await this.db
+      .prepare(
+        'DELETE FROM reports WHERE avatar_id IN (SELECT avatar_id FROM presets WHERE published = 0 AND updated_at < ?)',
+      )
+      .bind(beforeMs)
+      .run();
+    await this.db
+      .prepare('DELETE FROM presets WHERE published = 0 AND updated_at < ?')
+      .bind(beforeMs)
+      .run();
   }
 
   async purgeRateLimits(beforeWindowId: number): Promise<void> {

@@ -29,6 +29,11 @@ export default {
       Date.now(),
       Number.isFinite(windowSec) ? windowSec : 3600,
     );
-    ctx.waitUntil(store.purgeRateLimits(current - 48));
+    ctx.waitUntil(
+      Promise.all([
+        store.purgeRateLimits(current - 48),
+        store.purgeUnpublished(Date.now() - 30 * 24 * 60 * 60 * 1000),
+      ]),
+    );
   },
 };
