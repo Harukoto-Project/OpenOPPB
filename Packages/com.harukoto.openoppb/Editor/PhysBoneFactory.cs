@@ -24,8 +24,7 @@ namespace Harukoto.OpenOPPB.Editor
             bone.rootTransform = root;
             bone.endpointPosition = endpoint;
             bone.pull = forces.Pull;
-            bone.spring = forces.Spring;
-            bone.momentum = forces.Momentum;
+            bone.spring = forces.IntegrationType == 1 ? forces.Momentum : forces.Spring;
             bone.stiffness = forces.Stiffness;
             bone.immobile = forces.Immobile;
             bone.gravity = forces.Gravity;

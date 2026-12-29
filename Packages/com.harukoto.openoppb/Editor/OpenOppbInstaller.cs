@@ -928,7 +928,7 @@ namespace Harukoto.OpenOPPB.Editor
             var source = new VRCConstraintSource();
             source.SourceTransform = target;
             source.Weight = weight;
-            constraint.AddSource(source);
+            constraint.Sources.Add(source);
         }
 
         static void AttachModularAvatar(
@@ -960,7 +960,7 @@ namespace Harukoto.OpenOPPB.Editor
             merge.matchAvatarWriteDefaults = true;
             merge.deleteAttachedAnimator = true;
             var installer = root.AddComponent<ModularAvatarMenuInstaller>();
-            installer.menuToInstall = menu;
+            installer.menuToAppend = menu;
         }
 
         static ParameterConfig MakeParam(
