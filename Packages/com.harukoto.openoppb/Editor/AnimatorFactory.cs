@@ -600,12 +600,12 @@ namespace Harukoto.OpenOPPB.Editor
             {
                 return CreateScaleClip(
                     folder,
-                    name + "_Both",
+                    name + "_Rest",
                     leftBonePath,
                     rightBonePath,
                     ComposeScale(
                         leftRestScale,
-                        1f,
+                        0f,
                         stretch,
                         grabbed,
                         angle,
@@ -614,7 +614,7 @@ namespace Harukoto.OpenOPPB.Editor
                     ),
                     ComposeScale(
                         rightRestScale,
-                        1f,
+                        0f,
                         stretch,
                         grabbed,
                         angle,
@@ -636,7 +636,7 @@ namespace Harukoto.OpenOPPB.Editor
             tree.useAutomaticThresholds = false;
             var restLeft = ComposeScale(
                 leftRestScale,
-                leftDriven ? 0f : 1f,
+                0f,
                 stretch,
                 grabbed,
                 angle,
@@ -645,7 +645,7 @@ namespace Harukoto.OpenOPPB.Editor
             );
             var restRight = ComposeScale(
                 rightRestScale,
-                rightDriven ? 0f : 1f,
+                0f,
                 stretch,
                 grabbed,
                 angle,
@@ -654,7 +654,7 @@ namespace Harukoto.OpenOPPB.Editor
             );
             var squishLeft = ComposeScale(
                 leftRestScale,
-                1f,
+                leftDriven ? 1f : 0f,
                 stretch,
                 grabbed,
                 angle,
@@ -663,7 +663,7 @@ namespace Harukoto.OpenOPPB.Editor
             );
             var squishRight = ComposeScale(
                 rightRestScale,
-                1f,
+                rightDriven ? 1f : 0f,
                 stretch,
                 grabbed,
                 angle,

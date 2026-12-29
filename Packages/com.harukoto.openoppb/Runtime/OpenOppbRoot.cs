@@ -28,5 +28,7 @@ namespace Harukoto.OpenOPPB
         public string PresetSource;
         public string AppliedSettingsJson;
         public bool KeepExistingBreastPhysics;
+        public string LeftPhysBoneParameter;
+        public string RightPhysBoneParameter;
     }
 }

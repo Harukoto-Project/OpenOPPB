@@ -14,7 +14,11 @@ namespace Harukoto.OpenOPPB.Editor
             Transform avatar
         )
         {
-            if (IsOwnedFolder(existingFolder) && !FolderUsedByOtherAvatar(existingFolder, avatar))
+            if (
+                IsOwnedFolder(existingFolder)
+                && !FolderUsedByOtherAvatar(existingFolder, avatar)
+                && !FolderReferencedByOtherPrefab(existingFolder, avatar)
+            )
             {
                 return existingFolder;
             }
@@ -53,6 +57,62 @@ namespace Harukoto.OpenOPPB.Editor
                 if (avatar == null || !root.transform.IsChildOf(avatar))
                 {
                     return true;
+                }
+            }
+
+            return false;
+        }
+
+        static bool FolderReferencedByOtherPrefab(string folder, Transform avatar)
+        {
+            var avatarPrefabPath = string.Empty;
+            if (avatar != null)
+            {
+                var source = PrefabUtility.GetCorrespondingObjectFromSource(avatar.gameObject);
+                if (source != null)
+                {
+                    avatarPrefabPath = AssetDatabase.GetAssetPath(source);
+                }
+            }
+
+            var guids = AssetDatabase.FindAssets("t:Prefab");
+            for (var i = 0; i < guids.Length; i++)
+            {
+                var path = AssetDatabase.GUIDToAssetPath(guids[i]);
+                if (string.IsNullOrEmpty(path) || path == avatarPrefabPath)
+                {
+                    continue;
+                }
+
+                var dependencies = AssetDatabase.GetDependencies(path, true);
+                var referencesFolder = false;
+                for (var d = 0; d < dependencies.Length; d++)
+                {
+                    if (dependencies[d] == folder || dependencies[d].StartsWith(folder + "/"))
+                    {
+                        referencesFolder = true;
+                        break;
+                    }
+                }
+
+                if (!referencesFolder)
+                {
+                    continue;
+                }
+
+                var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+                if (prefab == null)
+                {
+                    continue;
+                }
+
+                var roots = prefab.GetComponentsInChildren<OpenOppbRoot>(true);
+                for (var r = 0; r < roots.Length; r++)
+                {
+                    if (roots[r] != null && roots[r].GeneratedFolder == folder)
+                    {
+                        return true;
+                    }
                 }
             }
 

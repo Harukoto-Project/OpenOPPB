@@ -41,8 +41,25 @@ namespace Harukoto.OpenOPPB.Editor
             }
 
             var root = avatarRoot.GetComponentInChildren<OpenOppbRoot>(true);
-            if (root == null || root.KeepExistingBreastPhysics)
+            if (root == null)
             {
+                return;
+            }
+
+            if (root.KeepExistingBreastPhysics)
+            {
+                AssignKeepPhysBoneParameter(
+                    avatarRoot.transform,
+                    root.LeftBone,
+                    root.LeftBonePath,
+                    root.LeftPhysBoneParameter
+                );
+                AssignKeepPhysBoneParameter(
+                    avatarRoot.transform,
+                    root.RightBone,
+                    root.RightBonePath,
+                    root.RightPhysBoneParameter
+                );
                 return;
             }
 
@@ -96,7 +113,7 @@ namespace Harukoto.OpenOPPB.Editor
                     continue;
                 }
 
-                if (!OpenOppbInstaller.PhysBoneAffectsBone(physBone, bone))
+                if (!OpenOppbInstaller.PhysBoneDrivesBreast(physBone, bone))
                 {
                     continue;
                 }
@@ -167,6 +184,41 @@ namespace Harukoto.OpenOPPB.Editor
             constraint.GlobalWeight = 1f;
             marker = bone.gameObject.AddComponent<OpenOppbMarker>();
             marker.Kind = OpenOppbInstaller.MarkerKindParent;
+        }
+
+        static void AssignKeepPhysBoneParameter(
+            Transform avatar,
+            Transform bone,
+            string path,
+            string parameter
+        )
+        {
+            if (string.IsNullOrEmpty(parameter))
+            {
+                return;
+            }
+
+            if (bone == null && !string.IsNullOrEmpty(path))
+            {
+                bone = avatar.Find(path);
+            }
+
+            var physBone = OpenOppbInstaller.FindBreastPhysBone(avatar, bone);
+            if (physBone == null)
+            {
+                ErrorReport.ReportError(
+                    new OpenOppbBuildMessage(
+                        "併用モードの胸PhysBoneが見つからないため、つぶれは元のScaleを維持します",
+                        ErrorSeverity.NonFatal
+                    )
+                );
+                return;
+            }
+
+            if (string.IsNullOrEmpty(physBone.parameter))
+            {
+                physBone.parameter = parameter;
+            }
         }
 
         static Transform FindVariant(Transform variants, string name, bool left)

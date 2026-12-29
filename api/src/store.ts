@@ -217,76 +217,47 @@ export class D1Store implements Store {
     senderHash: string,
     nowMs: number,
   ): Promise<InsertReportResult> {
-    const existing = await this.db
-      .prepare('SELECT id FROM reports WHERE avatar_id = ? AND sender_hash = ?')
-      .bind(report.avatarId, senderHash)
-      .first<{ id: string }>();
-    if (!existing) {
-      const avatarCount = await this.db
-        .prepare(
-          'SELECT COUNT(DISTINCT avatar_id) AS count FROM reports WHERE sender_hash = ?',
-        )
-        .bind(senderHash)
-        .first<{ count: number }>();
-      if ((avatarCount?.count ?? 0) >= MAX_AVATARS_PER_SENDER) {
-        return { ok: false, status: 409, error: 'avatar limit exceeded' };
-      }
-    }
-
-    const id = existing?.id ?? crypto.randomUUID();
-    const inserted = existing
-      ? await this.db
-          .prepare(
-            'UPDATE reports SET avatar_name = ?, identity_hash = ?, payload = ?, created_at = ? WHERE avatar_id = ? AND sender_hash = ?',
-          )
-          .bind(
-            report.avatarName,
-            report.identityHash,
-            JSON.stringify(report),
-            nowMs,
-            report.avatarId,
-            senderHash,
-          )
-          .run()
-      : await this.db
-          .prepare(
-            'INSERT INTO reports (id, avatar_id, avatar_name, identity_hash, sender_hash, payload, created_at) SELECT ?, ?, ?, ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM reports WHERE avatar_id = ?) < ?',
-          )
-          .bind(
-            id,
-            report.avatarId,
-            report.avatarName,
-            report.identityHash,
-            senderHash,
-            JSON.stringify(report),
-            nowMs,
-            report.avatarId,
-            MAX_REPORTS_PER_AVATAR,
-          )
-          .run();
-    if (!existing && (inserted.meta.changes ?? 0) === 0) {
-      const raced = await this.db
+    const id = crypto.randomUUID();
+    const written = await this.db
+      .prepare(
+        'INSERT INTO reports (id, avatar_id, avatar_name, identity_hash, sender_hash, payload, created_at) SELECT ?, ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM reports WHERE avatar_id = ? AND sender_hash = ?) OR ((SELECT COUNT(*) FROM reports WHERE avatar_id = ?) < ? AND (SELECT COUNT(DISTINCT avatar_id) FROM reports WHERE sender_hash = ?) < ?) ON CONFLICT(avatar_id, sender_hash) DO UPDATE SET avatar_name = excluded.avatar_name, identity_hash = excluded.identity_hash, payload = excluded.payload, created_at = excluded.created_at',
+      )
+      .bind(
+        id,
+        report.avatarId,
+        report.avatarName,
+        report.identityHash,
+        senderHash,
+        JSON.stringify(report),
+        nowMs,
+        report.avatarId,
+        senderHash,
+        report.avatarId,
+        MAX_REPORTS_PER_AVATAR,
+        senderHash,
+        MAX_AVATARS_PER_SENDER,
+      )
+      .run();
+    if ((written.meta.changes ?? 0) === 0) {
+      const known = await this.db
         .prepare(
           'SELECT id FROM reports WHERE avatar_id = ? AND sender_hash = ?',
         )
         .bind(report.avatarId, senderHash)
         .first<{ id: string }>();
-      if (!raced) {
+      if (known) {
         return { ok: false, status: 409, error: 'report limit exceeded' };
       }
-      await this.db
+      const senderAvatars = await this.db
         .prepare(
-          'UPDATE reports SET avatar_name = ?, identity_hash = ?, payload = ?, created_at = ? WHERE avatar_id = ? AND sender_hash = ?',
+          'SELECT COUNT(DISTINCT avatar_id) AS count FROM reports WHERE sender_hash = ?',
         )
-        .bind(
-          report.avatarName,
-          report.identityHash,
-          JSON.stringify(report),
-          nowMs,
-          report.avatarId,
-          senderHash,
-        )
-        .run();
+        .bind(senderHash)
+        .first<{ count: number }>();
+      if ((senderAvatars?.count ?? 0) >= MAX_AVATARS_PER_SENDER) {
+        return { ok: false, status: 409, error: 'avatar limit exceeded' };
+      }
+      return { ok: false, status: 409, error: 'report limit exceeded' };
     }
 
     for (let attempt = 0; attempt < 3; attempt += 1) {

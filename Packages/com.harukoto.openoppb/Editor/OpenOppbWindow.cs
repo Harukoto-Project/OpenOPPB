@@ -67,6 +67,33 @@ namespace Harukoto.OpenOPPB.Editor
                 );
             }
 
+            if (!_keepExistingBreastPhysics)
+            {
+                var replaceTargets = OpenOppbInstaller.DescribeBreastPhysBonesToReplace(
+                    _avatar,
+                    _leftBone,
+                    _rightBone
+                );
+                if (!string.IsNullOrEmpty(replaceTargets))
+                {
+                    EditorGUILayout.HelpBox(
+                        "ビルド時に無効化する胸PhysBone: " + replaceTargets,
+                        MessageType.Info
+                    );
+                }
+            }
+
+            var keepWarning = OpenOppbInstaller.KeepModeWarning(
+                _keepExistingBreastPhysics,
+                _avatar != null ? _avatar.transform : null,
+                _leftBone,
+                _rightBone
+            );
+            if (!string.IsNullOrEmpty(keepWarning))
+            {
+                EditorGUILayout.HelpBox(keepWarning, MessageType.Warning);
+            }
+
             _keepExistingBreastPhysics = EditorGUILayout.Toggle(
                 "置き換えずに併用する（つぶれ機能のみ適用）",
                 _keepExistingBreastPhysics
