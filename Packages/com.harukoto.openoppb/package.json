@@ -1,0 +1,18 @@
+{
+  "name": "com.harukoto.openoppb",
+  "displayName": "OpenOPPB",
+  "version": "0.1.0",
+  "unity": "2022.3",
+  "description": "VRChatアバター向けの胸PhysBoneギミック。重力による垂れと揺れ、つぶれをModular Avatarで非破壊導入します。",
+  "license": "Apache-2.0",
+  "author": {
+    "name": "Harukoto Project",
+    "email": "contact@hrkt.org",
+    "url": "https://github.com/Harukoto-Project/OpenOPPB"
+  },
+  "vpmDependencies": {
+    "com.vrchat.avatars": ">=3.7.0 <3.11.0",
+    "nadena.dev.modular-avatar": ">=1.9.0 <2.0.0-a",
+    "nadena.dev.ndmf": ">=1.6.0 <2.0.0-a"
+  }
+}

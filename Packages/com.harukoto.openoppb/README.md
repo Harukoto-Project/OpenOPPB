@@ -1,0 +1,3 @@
+# OpenOPPB
+
+VRChatアバター向け胸PhysBoneギミックのVPMパッケージです。詳細はリポジトリルートのREADMEを参照してください。

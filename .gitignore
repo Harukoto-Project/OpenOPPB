@@ -1,0 +1,15 @@
+**/node_modules/
+**/.wrangler/
+**/dist/
+**/.env
+**/.dev.vars
+**/bin/
+**/obj/
+Library/
+Temp/
+Obj/
+Logs/
+UserSettings/
+*.csproj.user
+.DS_Store
+api/worker-configuration.d.ts.bak
