@@ -239,7 +239,7 @@ namespace Harukoto.OpenOPPB.Editor
             var source = new VRCConstraintSource();
             source.SourceTransform = target;
             source.Weight = weight;
-            constraint.AddSource(source);
+            constraint.Sources.Add(source);
         }
     }
 
