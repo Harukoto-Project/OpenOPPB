@@ -29,6 +29,8 @@ namespace Harukoto.OpenOPPB.Editor
                 EditorGUILayout.ObjectField("アバター", _avatar, typeof(VRCAvatarDescriptor), true);
             if (EditorGUI.EndChangeCheck())
             {
+                _leftBone = null;
+                _rightBone = null;
                 RefreshDetection();
             }
 
@@ -129,6 +131,18 @@ namespace Harukoto.OpenOPPB.Editor
 
         void RunInstall(bool tryPreset)
         {
+            var boneError = OpenOppbInstaller.ValidateBones(
+                _avatar != null ? _avatar.transform : null,
+                _leftBone,
+                _rightBone
+            );
+            if (boneError != null)
+            {
+                _status = boneError;
+                EditorUtility.DisplayDialog("OpenOPPB", boneError, "OK");
+                return;
+            }
+
             var request = new InstallRequest();
             request.Avatar = _avatar;
             request.LeftBone = _leftBone;
@@ -145,9 +159,14 @@ namespace Harukoto.OpenOPPB.Editor
 
         void SendReport()
         {
-            if (_avatar == null || _leftBone == null || _rightBone == null)
+            var boneError = OpenOppbInstaller.ValidateBones(
+                _avatar != null ? _avatar.transform : null,
+                _leftBone,
+                _rightBone
+            );
+            if (boneError != null)
             {
-                _status = "アバターと胸ボーンを指定してください";
+                _status = boneError;
                 return;
             }
 

@@ -3,15 +3,30 @@ import { createApp } from '../src/app';
 import { MemoryStore } from '../src/store';
 import { report, settings } from './fixtures';
 
-function makeApp(max = 20) {
+function makeApp(max = 20, salt: string | undefined = 'test-salt') {
   const store = new MemoryStore();
   const app = createApp({
     store,
-    salt: 'test-salt',
+    salt,
     rateLimit: { max, windowSec: 3600 },
     now: () => 1_700_000_000_000,
   });
   return { app, store };
+}
+
+async function postReport(
+  app: ReturnType<typeof createApp>,
+  ip: string,
+  body: unknown,
+) {
+  return app.request('http://localhost/services/oppb/reports', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      'cf-connecting-ip': ip,
+    },
+    body: JSON.stringify(body),
+  });
 }
 
 describe('routes', () => {
@@ -24,44 +39,42 @@ describe('routes', () => {
 
   it('rejects invalid reports', async () => {
     const { app } = makeApp();
-    const response = await app.request(
-      'http://localhost/services/oppb/reports',
-      {
-        method: 'POST',
-        headers: {
-          'content-type': 'application/json',
-          'cf-connecting-ip': '1.1.1.1',
-        },
-        body: JSON.stringify({ avatarId: 'x' }),
-      },
-    );
+    const response = await postReport(app, '1.1.1.1', { avatarId: 'x' });
     expect(response.status).toBe(400);
   });
 
-  it('stores a report and rebuilds the preset', async () => {
+  it('keeps a preset unpublished until three distinct senders report', async () => {
     const { app } = makeApp();
-    const first = await app.request('http://localhost/services/oppb/reports', {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        'cf-connecting-ip': '1.1.1.1',
-      },
-      body: JSON.stringify(
-        report({ settings: settings({ colliderRadius: 0.03 }) }),
-      ),
-    });
+    const first = await postReport(
+      app,
+      '1.1.1.1',
+      report({ settings: settings({ colliderRadius: 0.03 }) }),
+    );
     expect(first.status).toBe(201);
-    const second = await app.request('http://localhost/services/oppb/reports', {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        'cf-connecting-ip': '1.1.1.1',
-      },
-      body: JSON.stringify(
-        report({ settings: settings({ colliderRadius: 0.05 }) }),
-      ),
-    });
-    expect(second.status).toBe(201);
+    const unpublished = await app.request(
+      'http://localhost/services/oppb/presets/avatarhash01',
+    );
+    expect(unpublished.status).toBe(404);
+    const secondSameSender = await postReport(
+      app,
+      '1.1.1.1',
+      report({ settings: settings({ colliderRadius: 0.09 }) }),
+    );
+    expect(secondSameSender.status).toBe(201);
+    const stillHidden = await app.request(
+      'http://localhost/services/oppb/presets/avatarhash01',
+    );
+    expect(stillHidden.status).toBe(404);
+    await postReport(
+      app,
+      '1.1.1.2',
+      report({ settings: settings({ colliderRadius: 0.05 }) }),
+    );
+    await postReport(
+      app,
+      '1.1.1.3',
+      report({ settings: settings({ colliderRadius: 0.07 }) }),
+    );
     const presetResponse = await app.request(
       'http://localhost/services/oppb/presets/avatarhash01',
     );
@@ -70,8 +83,8 @@ describe('routes', () => {
       reportCount: number;
       settings: { colliderRadius: number };
     };
-    expect(preset.reportCount).toBe(2);
-    expect(preset.settings.colliderRadius).toBe(0.04);
+    expect(preset.reportCount).toBe(3);
+    expect(preset.settings.colliderRadius).toBe(0.07);
     const listResponse = await app.request(
       'http://localhost/services/oppb/presets',
     );
@@ -91,21 +104,43 @@ describe('routes', () => {
 
   it('enforces per-ip rate limits', async () => {
     const { app } = makeApp(1);
-    const headers = {
-      'content-type': 'application/json',
-      'cf-connecting-ip': '8.8.8.8',
-    };
-    const first = await app.request('http://localhost/services/oppb/reports', {
-      method: 'POST',
-      headers,
-      body: JSON.stringify(report()),
-    });
-    const second = await app.request('http://localhost/services/oppb/reports', {
-      method: 'POST',
-      headers,
-      body: JSON.stringify(report()),
-    });
+    const first = await postReport(app, '8.8.8.8', report());
+    const second = await postReport(app, '8.8.8.8', report());
     expect(first.status).toBe(201);
     expect(second.status).toBe(429);
+  });
+
+  it('groups ipv6 clients by /64 for rate limits', async () => {
+    const { app } = makeApp(1);
+    const first = await postReport(app, '2001:db8:1:2:aaaa::1', report());
+    const second = await postReport(app, '2001:db8:1:2:bbbb::2', report());
+    expect(first.status).toBe(201);
+    expect(second.status).toBe(429);
+  });
+
+  it('rejects reports when the salt is missing', async () => {
+    const store = new MemoryStore();
+    const app = createApp({
+      store,
+      rateLimit: { max: 20, windowSec: 3600 },
+    });
+    const response = await postReport(app, '1.1.1.1', report());
+    expect(response.status).toBe(503);
+  });
+
+  it('rejects oversized bodies', async () => {
+    const { app } = makeApp();
+    const response = await app.request(
+      'http://localhost/services/oppb/reports',
+      {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'cf-connecting-ip': '9.9.9.9',
+        },
+        body: `{"pad":"${'a'.repeat(70_000)}"}`,
+      },
+    );
+    expect(response.status).toBe(413);
   });
 });

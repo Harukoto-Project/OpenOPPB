@@ -96,4 +96,28 @@ describe('validate', () => {
     expect(validateAvatarId('avatarhash01')).toBe(true);
     expect(validateAvatarId('no')).toBe(false);
   });
+
+  it('rejects more than 32 bones', () => {
+    const bones = Array.from({ length: 33 }, (_, index) => ({
+      name: `Bone_${index}`,
+      path: 'Chest',
+      side: 'left',
+      localPosition: { x: 0, y: 0, z: 0 },
+      length: 0.08,
+    }));
+    const parsed = parseReport({ ...report(), bones });
+    expect(parsed.ok).toBe(false);
+  });
+
+  it('rejects invalid optional numeric fields', () => {
+    const payload = report();
+    payload.settings.weak.maxAngle = Number.NaN;
+    const parsed = parseReport(payload);
+    expect(parsed.ok).toBe(false);
+  });
+
+  it('rejects overlong avatar names', () => {
+    const parsed = parseReport({ ...report(), avatarName: 'A'.repeat(129) });
+    expect(parsed.ok).toBe(false);
+  });
 });

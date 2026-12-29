@@ -57,8 +57,9 @@ namespace Harukoto.OpenOPPB.Editor
                 return;
             }
 
+            var marker = bone.GetComponent<OpenOppbMarker>();
             var constraint = bone.GetComponent<VRCParentConstraint>();
-            if (constraint != null)
+            if (marker != null && constraint != null)
             {
                 constraint.IsActive = true;
             }

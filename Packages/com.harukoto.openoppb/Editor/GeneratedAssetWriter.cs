@@ -6,22 +6,39 @@ namespace Harukoto.OpenOPPB.Editor
 {
     public static class GeneratedAssetWriter
     {
-        public static string EnsureFolder(string avatarName)
+        public const string RootFolder = "Assets/OpenOPPB Generated";
+
+        public static string EnsureFolder(
+            string avatarName,
+            string uniqueKey,
+            string existingFolder
+        )
         {
-            var safe = Sanitize(avatarName);
-            var root = "Assets/OpenOPPB Generated";
-            if (!AssetDatabase.IsValidFolder(root))
+            if (IsOwnedFolder(existingFolder))
+            {
+                return existingFolder;
+            }
+
+            var safe = Sanitize(avatarName) + "-" + Sanitize(uniqueKey);
+            if (!AssetDatabase.IsValidFolder(RootFolder))
             {
                 AssetDatabase.CreateFolder("Assets", "OpenOPPB Generated");
             }
 
-            var folder = root + "/" + safe;
+            var folder = RootFolder + "/" + safe;
             if (!AssetDatabase.IsValidFolder(folder))
             {
-                AssetDatabase.CreateFolder(root, safe);
+                AssetDatabase.CreateFolder(RootFolder, safe);
             }
 
             return folder;
+        }
+
+        public static bool IsOwnedFolder(string folder)
+        {
+            return !string.IsNullOrEmpty(folder)
+                && folder.StartsWith(RootFolder + "/")
+                && AssetDatabase.IsValidFolder(folder);
         }
 
         public static T SaveAsset<T>(T asset, string path)

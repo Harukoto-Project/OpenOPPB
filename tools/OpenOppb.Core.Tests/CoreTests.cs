@@ -99,5 +99,34 @@ namespace OpenOppb.Core.Tests
             Assert.Equal(generic.ColliderRadius, merged.ColliderRadius);
             Assert.Equal(generic.Weak.Pull, merged.Weak.Pull);
         }
+
+        [Fact]
+        public void PresetAppliesZeroJiggleAndSquish()
+        {
+            var generic = GenericDefaults.Compute(GenericDefaults.FallbackMetrics());
+            var preset = new AvatarPreset();
+            preset.HasSettings = true;
+            preset.Settings = PresetApply.Clone(generic);
+            preset.Settings.JiggleStrength = 0f;
+            preset.Settings.SquishAmount = 0f;
+            preset.Settings.Weak.Pull = 0f;
+            preset.Settings.Weak.Gravity = 0f;
+            var merged = PresetApply.Merge(generic, preset);
+            Assert.Equal(0f, merged.JiggleStrength);
+            Assert.Equal(0f, merged.SquishAmount);
+            Assert.Equal(0f, merged.Weak.Pull);
+            Assert.Equal(0f, merged.Weak.Gravity);
+        }
+
+        [Fact]
+        public void IdentityHashIgnoresAvatarNameAndUsesBoneNames()
+        {
+            var first = IdentityHash.Compute("prefab", "fbx", "Breast_L", "Breast_R");
+            var second = IdentityHash.Compute("prefab", "fbx", "Breast_L", "Breast_R");
+            var renamedBones = IdentityHash.Compute("prefab", "fbx", "Oppai_L", "Oppai_R");
+            Assert.Equal(first, second);
+            Assert.NotEqual(first, renamedBones);
+            Assert.Equal(64, first.Length);
+        }
     }
 }

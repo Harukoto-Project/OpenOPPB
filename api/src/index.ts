@@ -1,5 +1,6 @@
 import { createApp } from './app';
 import { D1Store } from './store';
+import { windowId } from './rateLimit';
 
 export default {
   fetch(
@@ -16,5 +17,18 @@ export default {
       },
     });
     return app.fetch(request, env, ctx);
+  },
+  scheduled(
+    _controller: ScheduledController,
+    env: Env,
+    ctx: ExecutionContext,
+  ): void {
+    const store = new D1Store(env.DB);
+    const windowSec = Number(env.RATE_LIMIT_WINDOW_SEC ?? 3600);
+    const current = windowId(
+      Date.now(),
+      Number.isFinite(windowSec) ? windowSec : 3600,
+    );
+    ctx.waitUntil(store.purgeRateLimits(current - 48));
   },
 };

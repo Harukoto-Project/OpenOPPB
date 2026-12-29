@@ -1,3 +1,4 @@
+import { modeString, sanitizePublicText } from './sanitize';
 import type {
   AvatarPreset,
   OppbSettings,
@@ -88,7 +89,9 @@ function pickBone(reports: ReportPayload[], side: string): PresetBone {
       ? medianVec3(settingsList.map((item) => item.leftEndpoint))
       : medianVec3(settingsList.map((item) => item.rightEndpoint));
   return {
-    name: bones[0]?.name ?? side,
+    name: modeString(
+      bones.map((bone) => sanitizePublicText(bone.name, 128) || side),
+    ),
     localPosition: medianVec3(bones.map((bone) => bone.localPosition)),
     endpoint,
     length: median(bones.map((bone) => bone.length)),
@@ -104,9 +107,12 @@ export function aggregatePreset(
     return null;
   }
   const settings = medianSettings(reports.map((report) => report.settings));
+  const names = reports
+    .map((report) => sanitizePublicText(report.avatarName, 128))
+    .filter((name) => name.length > 0);
   return {
     avatarId,
-    avatarName: reports[reports.length - 1]?.avatarName ?? avatarId,
+    avatarName: modeString(names.length > 0 ? names : [avatarId]),
     reportCount: reports.length,
     left: pickBone(reports, 'left'),
     right: pickBone(reports, 'right'),

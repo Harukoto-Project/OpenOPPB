@@ -25,7 +25,7 @@ VRChatアバター向けの胸PhysBoneギミックです。重力による垂れ
 4. 必要なら「プリセットを取得して適用」を使います。取得できなければ汎用設定のまま完了します。
 5. Expression MenuのOpenOPPBから、揺れオフ、弱減衰、強減衰、重力強調、つぶれを切り替えます。PhysBoneの値は実行時に変えられないため、減衰違いのPhysBoneを複数用意して切り替えます。
 
-生成物はアバター配下の`OpenOPPB`オブジェクトと`Assets/OpenOPPB Generated`以下です。アバター本体のFBXや既存アセットは書き換えません。胸ボーンへはビルド時にも確認するParent Constraintをシーン上へ追加します。
+生成物はアバター配下の`OpenOPPB`オブジェクトと`Assets/OpenOPPB Generated/<名前>-<同一性ハッシュ先頭>`以下です。同名アバターでもフォルダを分けます。アバター本体のFBXや既存アセットは書き換えません。胸ボーンへはOpenOPPBが追加したParent Constraintだけを付け、既存の制約やPhysBoneがある場合は導入を中止します。
 
 ### 揺れの対応
 
@@ -37,7 +37,7 @@ OpenOPPAIの研究ノートにあるばね・ダンパーモデル
 
 ### 重力とつぶれ
 
-立位ではGravity Falloffでレスト姿勢を保ち、横になると重力方向へつぶれ・横流れし、前かがみでは伸び・垂れが出るようにしています。PhysBoneの`_Squish` / `_Stretch` / `_IsGrabbed` / `_Angle`をFXで読み、胸ボーンのスケールアニメーションでつぶしを足します。
+立位ではGravity Falloffでレスト姿勢を保ち、横になると重力方向へつぶれ・横流れし、前かがみでは伸び・垂れが出るようにしています。メニューの重力強調は`OpenOPPB_Gravity`で重力バリアントへ切り替えます。PhysBoneの`_Squish` / `_Stretch` / `_IsGrabbed` / `_Angle`をFXで読み、元のボーンスケールに対してつぶれと重力姿勢を合成します。
 
 ### プリセット作成補助
 
@@ -51,19 +51,27 @@ OpenOPPAIの研究ノートにあるばね・ダンパーモデル
 
 | メソッド | パス | 内容 |
 | --- | --- | --- |
-| POST | `/services/oppb/reports` | レポート受付。検証、値のクランプ、IP単位のレート制限 |
-| GET | `/services/oppb/presets` | 生成済みプリセット一覧 |
+| POST | `/services/oppb/reports` | レポート受付。検証、値のクランプ、送信元単位のレート制限 |
+| GET | `/services/oppb/presets` | 公開済みプリセット一覧。`limit`と`cursor`でページ分割 |
 | GET | `/services/oppb/presets/:avatarId` | 複数レポートの中央値から作ったアバター別プリセット |
 
-レポート到着時に、そのアバターのプリセットを自動再計算します。
+送信元ごとに1票へ集約し、異なる送信元が3件そろうまでプリセットは公開しません。未公開のあいだGETは404を返し、Unity側は汎用設定で導入を続けます。レポート到着時に、そのアバターのプリセットを自動再計算します。IPv6は/64単位で制限します。`IP_HASH_SALT`が無い場合、レポート受付は503を返します。
+
+### 管理手順
+
+不正なレポートやプリセットを消すときは、対象の`avatar_id`を指定してD1を操作します。公開の削除APIはありません。
+
+```bash
+pnpm wrangler d1 execute openoppb --remote --command "DELETE FROM reports WHERE avatar_id = '対象ID'; DELETE FROM presets WHERE avatar_id = '対象ID';"
+```
 
 ### デプロイ手順（このリポジトリでは実行しません）
 
 1. `api`でD1データベースを作成します。
 2. `api/wrangler.jsonc`の`database_id`を発行されたIDへ置き換えます。
 3. `pnpm wrangler d1 migrations apply openoppb --remote`でマイグレーションします。
-4. `IP_HASH_SALT`をWrangler secretまたは`.dev.vars`で設定します。
-5. Workerを配置し、ルート`api.hrkt.org/services/oppb/*`を割り当てます。
+4. `IP_HASH_SALT`をWrangler secretまたは`.dev.vars`で設定します。未設定の本番ではレポート受付を拒否します。
+5. Workerを配置し、ルート`api.hrkt.org/services/oppb/*`を割り当てます。Cronで期限切れのレート制限行を削除します。
 
 ローカル確認:
 

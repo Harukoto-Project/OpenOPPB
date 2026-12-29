@@ -31,4 +31,32 @@ describe('median', () => {
     expect(preset?.settings.colliderRadius).toBe(0.05);
     expect(preset?.left.name).toBe('Breast_L');
   });
+
+  it('uses the mode of sanitized avatar and bone names', () => {
+    const preset = aggregatePreset('avatarhash01', [
+      report({
+        avatarName: 'Alpha\u0001',
+        bones: [
+          {
+            name: 'Breast_L',
+            path: 'Chest/Breast_L',
+            side: 'left',
+            localPosition: { x: -0.08, y: 0.04, z: 0.1 },
+            length: 0.08,
+          },
+          {
+            name: 'Breast_R',
+            path: 'Chest/Breast_R',
+            side: 'right',
+            localPosition: { x: 0.08, y: 0.04, z: 0.1 },
+            length: 0.08,
+          },
+        ],
+      }),
+      report({ avatarName: 'Beta' }),
+      report({ avatarName: 'Alpha' }),
+    ]);
+    expect(preset?.avatarName).toBe('Alpha');
+    expect(preset?.left.name).toBe('Breast_L');
+  });
 });

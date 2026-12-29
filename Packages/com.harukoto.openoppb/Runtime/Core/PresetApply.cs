@@ -14,38 +14,12 @@ namespace Harukoto.OpenOPPB
 
             if (preset.Left != null)
             {
-                if (!string.IsNullOrEmpty(preset.Left.Name) || preset.Left.Length > 0f)
-                {
-                    if (preset.Left.Length > 0.01f)
-                    {
-                        result.LeftBoneLength = preset.Left.Length;
-                    }
-
-                    if (preset.Left.Radius > 0.005f)
-                    {
-                        result.ColliderRadius = preset.Left.Radius;
-                    }
-
-                    result.LeftLocalPosition = preset.Left.LocalPosition;
-                    if (preset.Left.Endpoint.Magnitude > 0.005f)
-                    {
-                        result.LeftEndpoint = preset.Left.Endpoint;
-                    }
-                }
+                ApplyBone(result, preset.Left, true);
             }
 
             if (preset.Right != null)
             {
-                if (preset.Right.Length > 0.01f)
-                {
-                    result.RightBoneLength = preset.Right.Length;
-                }
-
-                result.RightLocalPosition = preset.Right.LocalPosition;
-                if (preset.Right.Endpoint.Magnitude > 0.005f)
-                {
-                    result.RightEndpoint = preset.Right.Endpoint;
-                }
+                ApplyBone(result, preset.Right, false);
             }
 
             if (preset.HasSettings && preset.Settings != null)
@@ -56,36 +30,79 @@ namespace Harukoto.OpenOPPB
             return result;
         }
 
+        static void ApplyBone(OppbSettings result, PresetBonePose bone, bool left)
+        {
+            if (Mathx.IsFinite(bone.Length))
+            {
+                var length = Mathx.Clamp(bone.Length, 0.01f, 0.4f);
+                if (left)
+                {
+                    result.LeftBoneLength = length;
+                }
+                else
+                {
+                    result.RightBoneLength = length;
+                }
+            }
+
+            if (Mathx.IsFinite(bone.Radius))
+            {
+                result.ColliderRadius = Mathx.Clamp(bone.Radius, 0.005f, 0.25f);
+            }
+
+            if (IsFiniteVec(bone.LocalPosition))
+            {
+                if (left)
+                {
+                    result.LeftLocalPosition = bone.LocalPosition;
+                }
+                else
+                {
+                    result.RightLocalPosition = bone.LocalPosition;
+                }
+            }
+
+            if (IsFiniteVec(bone.Endpoint))
+            {
+                if (left)
+                {
+                    result.LeftEndpoint = bone.Endpoint;
+                }
+                else
+                {
+                    result.RightEndpoint = bone.Endpoint;
+                }
+            }
+        }
+
         static void OverlaySettings(OppbSettings target, OppbSettings source)
         {
-            if (source.BreastSize > 0.2f)
+            ApplyFinite(ref target.BreastSize, source.BreastSize, 0.3f, 2.5f);
+            ApplyFinite(ref target.ColliderRadius, source.ColliderRadius, 0.005f, 0.25f);
+            ApplyFinite(ref target.JiggleStrength, source.JiggleStrength, 0f, 1f);
+            ApplyFinite(ref target.SquishAmount, source.SquishAmount, 0f, 0.6f);
+            ApplyFinite(ref target.StretchAmount, source.StretchAmount, 0f, 0.6f);
+            ApplyFinite(ref target.SideFlowAmount, source.SideFlowAmount, 0f, 0.6f);
+            ApplyFinite(ref target.LeftBoneLength, source.LeftBoneLength, 0.01f, 0.4f);
+            ApplyFinite(ref target.RightBoneLength, source.RightBoneLength, 0.01f, 0.4f);
+            if (IsFiniteVec(source.LeftLocalPosition))
             {
-                target.BreastSize = source.BreastSize;
+                target.LeftLocalPosition = source.LeftLocalPosition;
             }
 
-            if (source.ColliderRadius > 0.005f)
+            if (IsFiniteVec(source.RightLocalPosition))
             {
-                target.ColliderRadius = source.ColliderRadius;
+                target.RightLocalPosition = source.RightLocalPosition;
             }
 
-            if (source.JiggleStrength > 0.05f)
+            if (IsFiniteVec(source.LeftEndpoint))
             {
-                target.JiggleStrength = source.JiggleStrength;
+                target.LeftEndpoint = source.LeftEndpoint;
             }
 
-            if (source.SquishAmount > 0.01f)
+            if (IsFiniteVec(source.RightEndpoint))
             {
-                target.SquishAmount = source.SquishAmount;
-            }
-
-            if (source.StretchAmount > 0.01f)
-            {
-                target.StretchAmount = source.StretchAmount;
-            }
-
-            if (source.SideFlowAmount > 0.01f)
-            {
-                target.SideFlowAmount = source.SideFlowAmount;
+                target.RightEndpoint = source.RightEndpoint;
             }
 
             OverlayForces(target.Weak, source.Weak);
@@ -101,45 +118,37 @@ namespace Harukoto.OpenOPPB
                 return;
             }
 
-            if (source.Pull > 0f)
+            ApplyFinite(ref target.Pull, source.Pull, 0f, 1f);
+            ApplyFinite(ref target.Spring, source.Spring, 0f, 1f);
+            ApplyFinite(ref target.Momentum, source.Momentum, 0f, 1f);
+            ApplyFinite(ref target.Stiffness, source.Stiffness, 0f, 1f);
+            ApplyFinite(ref target.Immobile, source.Immobile, 0f, 1f);
+            ApplyFinite(ref target.Gravity, source.Gravity, -1f, 1f);
+            ApplyFinite(ref target.GravityFalloff, source.GravityFalloff, 0f, 1f);
+            ApplyFinite(ref target.Radius, source.Radius, 0.005f, 0.25f);
+            ApplyFinite(ref target.MaxAngle, source.MaxAngle, 1f, 180f);
+            ApplyFinite(ref target.StretchMotion, source.StretchMotion, 0f, 1f);
+            ApplyFinite(ref target.MaxStretch, source.MaxStretch, 0f, 1f);
+            ApplyFinite(ref target.MaxSquish, source.MaxSquish, 0f, 1f);
+            ApplyFinite(ref target.Omega0Hz, source.Omega0Hz, 0.2f, 8f);
+            ApplyFinite(ref target.Zeta, source.Zeta, 0.01f, 1f);
+            if (source.IntegrationType == 0 || source.IntegrationType == 1)
             {
-                target.Pull = Mathx.Clamp01(source.Pull);
+                target.IntegrationType = source.IntegrationType;
             }
+        }
 
-            if (source.Spring > 0f)
+        static void ApplyFinite(ref float target, float source, float min, float max)
+        {
+            if (Mathx.IsFinite(source))
             {
-                target.Spring = Mathx.Clamp01(source.Spring);
+                target = Mathx.Clamp(source, min, max);
             }
+        }
 
-            if (source.Momentum > 0f)
-            {
-                target.Momentum = Mathx.Clamp01(source.Momentum);
-            }
-
-            if (source.Stiffness > 0f)
-            {
-                target.Stiffness = Mathx.Clamp01(source.Stiffness);
-            }
-
-            if (source.Immobile > 0f)
-            {
-                target.Immobile = Mathx.Clamp01(source.Immobile);
-            }
-
-            if (source.Gravity != 0f)
-            {
-                target.Gravity = Mathx.Clamp(source.Gravity, -1f, 1f);
-            }
-
-            if (source.GravityFalloff > 0f)
-            {
-                target.GravityFalloff = Mathx.Clamp01(source.GravityFalloff);
-            }
-
-            if (source.Radius > 0.005f)
-            {
-                target.Radius = source.Radius;
-            }
+        static bool IsFiniteVec(Vec3 value)
+        {
+            return Mathx.IsFinite(value.X) && Mathx.IsFinite(value.Y) && Mathx.IsFinite(value.Z);
         }
 
         public static OppbSettings Clone(OppbSettings source)

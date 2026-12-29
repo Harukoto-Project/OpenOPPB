@@ -13,6 +13,9 @@
     "RATE_LIMIT_MAX": "20",
     "RATE_LIMIT_WINDOW_SEC": "3600",
   },
+  "triggers": {
+    "crons": ["17 * * * *"],
+  },
   "d1_databases": [
     {
       "binding": "DB",

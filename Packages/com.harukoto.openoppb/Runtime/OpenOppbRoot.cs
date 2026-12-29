@@ -20,7 +20,10 @@ namespace Harukoto.OpenOPPB
         public Vector3 RightLocalPosition;
         public Vector3 LeftEndpoint;
         public Vector3 RightEndpoint;
+        public Vector3 LeftRestScale = Vector3.one;
+        public Vector3 RightRestScale = Vector3.one;
         public bool UsedPreset;
         public string PresetSource;
+        public string AppliedSettingsJson;
     }
 }

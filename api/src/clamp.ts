@@ -1,3 +1,4 @@
+import { sanitizePublicText } from './sanitize';
 import type {
   OppbSettings,
   PhysBoneForces,
@@ -70,9 +71,9 @@ export function clampSettings(settings: OppbSettings): OppbSettings {
 
 export function clampBone(bone: ReportBone): ReportBone {
   return {
-    name: bone.name.slice(0, 128),
-    path: bone.path.slice(0, 512),
-    side: bone.side.slice(0, 16),
+    name: sanitizePublicText(bone.name, 128),
+    path: sanitizePublicText(bone.path, 512),
+    side: sanitizePublicText(bone.side, 16),
     localPosition: clampVec3(bone.localPosition, -1, 1),
     length: clamp(bone.length, 0.01, 0.4),
   };
@@ -81,7 +82,7 @@ export function clampBone(bone: ReportBone): ReportBone {
 export function clampReport(report: ReportPayload): ReportPayload {
   return {
     avatarId: report.avatarId.slice(0, 128),
-    avatarName: report.avatarName.slice(0, 128),
+    avatarName: sanitizePublicText(report.avatarName, 128),
     identityHash: report.identityHash.slice(0, 128),
     prefabGuid: report.prefabGuid.slice(0, 64),
     fbxGuid: report.fbxGuid.slice(0, 64),

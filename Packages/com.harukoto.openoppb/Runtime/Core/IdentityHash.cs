@@ -7,20 +7,20 @@ namespace Harukoto.OpenOPPB
     public static class IdentityHash
     {
         public static string Compute(
-            string avatarName,
             string prefabGuid,
             string fbxGuid,
-            string boneSignature
+            string leftBoneName,
+            string rightBoneName
         )
         {
             var raw =
-                (avatarName ?? string.Empty)
-                + "|"
-                + (prefabGuid ?? string.Empty)
+                (prefabGuid ?? string.Empty)
                 + "|"
                 + (fbxGuid ?? string.Empty)
                 + "|"
-                + (boneSignature ?? string.Empty);
+                + (leftBoneName ?? string.Empty)
+                + "|"
+                + (rightBoneName ?? string.Empty);
             using (var sha = SHA256.Create())
             {
                 var bytes = sha.ComputeHash(Encoding.UTF8.GetBytes(raw));

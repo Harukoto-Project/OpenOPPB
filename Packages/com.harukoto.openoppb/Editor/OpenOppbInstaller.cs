@@ -5,6 +5,7 @@ using UnityEngine;
 using VRC.Dynamics;
 using VRC.SDK3.Avatars.Components;
 using VRC.SDK3.Dynamics.Constraint.Components;
+using VRC.SDK3.Dynamics.PhysBone.Components;
 
 namespace Harukoto.OpenOPPB.Editor
 {
@@ -30,6 +31,7 @@ namespace Harukoto.OpenOPPB.Editor
     public static class OpenOppbInstaller
     {
         public const string RootName = "OpenOPPB";
+        public const string MarkerKindParent = "parent";
 
         public static InstallResult Install(InstallRequest request)
         {
@@ -43,13 +45,36 @@ namespace Harukoto.OpenOPPB.Editor
                 return result;
             }
 
-            if (request.LeftBone == null || request.RightBone == null)
+            var boneError = ValidateBones(
+                request.Avatar.transform,
+                request.LeftBone,
+                request.RightBone
+            );
+            if (boneError != null)
             {
-                result.Message = "左右の胸ボーンを指定してください";
+                result.Message = boneError;
+                return result;
+            }
+
+            var foreignError = FindForeignComponent(request.LeftBone, request.RightBone);
+            if (foreignError != null)
+            {
+                result.Message = foreignError;
                 return result;
             }
 
             var avatar = request.Avatar;
+            var existingRoot = avatar.transform.Find(RootName);
+            var existing = existingRoot != null ? existingRoot.GetComponent<OpenOppbRoot>() : null;
+            var existingFolder = existing != null ? existing.GeneratedFolder : string.Empty;
+            var leftRest = request.LeftBone.localScale;
+            var rightRest = request.RightBone.localScale;
+            if (existing != null)
+            {
+                leftRest = existing.LeftRestScale;
+                rightRest = existing.RightRestScale;
+            }
+
             var leftLength = AvatarBoneDetector.EstimateBoneLength(request.LeftBone);
             var rightLength = AvatarBoneDetector.EstimateBoneLength(request.RightBone);
             var chest =
@@ -93,8 +118,17 @@ namespace Harukoto.OpenOPPB.Editor
             Undo.IncrementCurrentGroup();
             var undo = Undo.GetCurrentGroup();
             Undo.SetCurrentGroupName("Install OpenOPPB");
+            RemoveOwnedConstraints(avatar.transform);
             RemoveExisting(avatar.transform);
-            var folder = GeneratedAssetWriter.EnsureFolder(avatar.gameObject.name);
+            var uniqueKey =
+                identity.IdentityHash.Length >= 12
+                    ? identity.IdentityHash.Substring(0, 12)
+                    : identity.IdentityHash;
+            var folder = GeneratedAssetWriter.EnsureFolder(
+                avatar.gameObject.name,
+                uniqueKey,
+                existingFolder
+            );
             var rootObject = new GameObject(RootName);
             Undo.RegisterCreatedObjectUndo(rootObject, "Install OpenOPPB");
             rootObject.transform.SetParent(avatar.transform, false);
@@ -105,10 +139,27 @@ namespace Harukoto.OpenOPPB.Editor
             ApplyBreastConstraints(request.RightBone, variants, false);
             var leftPath = AvatarBoneDetector.PathFromRoot(avatar.transform, request.LeftBone);
             var rightPath = AvatarBoneDetector.PathFromRoot(avatar.transform, request.RightBone);
-            var animator = AnimatorFactory.Build(folder, settings, leftPath, rightPath);
+            var animator = AnimatorFactory.Build(
+                folder,
+                settings,
+                leftPath,
+                rightPath,
+                leftRest,
+                rightRest
+            );
             var menu = MenuFactory.Build(folder);
             AttachModularAvatar(rootObject, animator.Controller, menu);
-            FillRoot(root, avatar, identity, request, settings, folder, result);
+            FillRoot(
+                root,
+                avatar,
+                identity,
+                request,
+                settings,
+                folder,
+                result,
+                leftRest,
+                rightRest
+            );
             EditorUtility.SetDirty(avatar.gameObject);
             AssetDatabase.SaveAssets();
             Undo.CollapseUndoOperations(undo);
@@ -118,6 +169,36 @@ namespace Harukoto.OpenOPPB.Editor
                 ? "プリセットを適用してインストールしました"
                 : "汎用設定でインストールしました";
             return result;
+        }
+
+        public static string ValidateBones(Transform avatar, Transform left, Transform right)
+        {
+            if (avatar == null)
+            {
+                return "アバターを指定してください";
+            }
+
+            if (left == null || right == null)
+            {
+                return "左右の胸ボーンを指定してください";
+            }
+
+            if (left == right)
+            {
+                return "左右は別のボーンにしてください";
+            }
+
+            if (left == avatar || right == avatar)
+            {
+                return "胸ボーンはアバタールート以外を指定してください";
+            }
+
+            if (!left.IsChildOf(avatar) || !right.IsChildOf(avatar))
+            {
+                return "胸ボーンは対象アバターの子にしてください";
+            }
+
+            return null;
         }
 
         public static OppbSettings ReadAuthoring(
@@ -133,7 +214,7 @@ namespace Harukoto.OpenOPPB.Editor
                 AvatarBoneDetector.EstimateBoneLength(leftBone),
                 AvatarBoneDetector.EstimateBoneLength(rightBone)
             );
-            var settings = GenericDefaults.Compute(metrics);
+            var settings = LoadSavedSettings(root) ?? GenericDefaults.Compute(metrics);
             if (root == null)
             {
                 return settings;
@@ -145,23 +226,33 @@ namespace Harukoto.OpenOPPB.Editor
                 return settings;
             }
 
+            var leftChest = leftBone.parent != null ? leftBone.parent : leftBone;
+            var rightChest = rightBone.parent != null ? rightBone.parent : rightBone;
             if (authoring.LeftHandle != null)
             {
                 settings.LeftLocalPosition = ToCore(
-                    authoring.LeftHandle.position
-                        - (leftBone.parent != null ? leftBone.parent.position : leftBone.position)
+                    authoring.LeftHandle.position - leftChest.position
                 );
             }
 
             if (authoring.RightHandle != null)
             {
                 settings.RightLocalPosition = ToCore(
-                    authoring.RightHandle.position
-                        - (
-                            rightBone.parent != null
-                                ? rightBone.parent.position
-                                : rightBone.position
-                        )
+                    authoring.RightHandle.position - rightChest.position
+                );
+            }
+
+            if (authoring.LeftEndpointHandle != null)
+            {
+                settings.LeftEndpoint = ToCore(
+                    leftBone.InverseTransformPoint(authoring.LeftEndpointHandle.position)
+                );
+            }
+
+            if (authoring.RightEndpointHandle != null)
+            {
+                settings.RightEndpoint = ToCore(
+                    rightBone.InverseTransformPoint(authoring.RightEndpointHandle.position)
                 );
             }
 
@@ -175,6 +266,50 @@ namespace Harukoto.OpenOPPB.Editor
             return settings;
         }
 
+        static OppbSettings LoadSavedSettings(OpenOppbRoot root)
+        {
+            if (root == null || string.IsNullOrEmpty(root.AppliedSettingsJson))
+            {
+                return null;
+            }
+
+            var loaded = JsonUtility.FromJson<OppbSettings>(root.AppliedSettingsJson);
+            if (loaded == null || loaded.Weak == null)
+            {
+                return null;
+            }
+
+            return PresetApply.Clone(loaded);
+        }
+
+        static string FindForeignComponent(Transform left, Transform right)
+        {
+            var leftError = FindForeignOnBone(left);
+            if (leftError != null)
+            {
+                return leftError;
+            }
+
+            return FindForeignOnBone(right);
+        }
+
+        static string FindForeignOnBone(Transform bone)
+        {
+            var marker = bone.GetComponent<OpenOppbMarker>();
+            var constraint = bone.GetComponent<VRCParentConstraint>();
+            if (constraint != null && marker == null)
+            {
+                return "既存のParent Constraintがあるため導入を中止しました";
+            }
+
+            if (bone.GetComponent<VRCPhysBone>() != null)
+            {
+                return "既存のPhysBoneがあるため導入を中止しました";
+            }
+
+            return null;
+        }
+
         static void FillRoot(
             OpenOppbRoot root,
             VRCAvatarDescriptor avatar,
@@ -182,7 +317,9 @@ namespace Harukoto.OpenOPPB.Editor
             InstallRequest request,
             OppbSettings settings,
             string folder,
-            InstallResult result
+            InstallResult result,
+            Vector3 leftRest,
+            Vector3 rightRest
         )
         {
             root.AvatarName = avatar.gameObject.name;
@@ -202,8 +339,11 @@ namespace Harukoto.OpenOPPB.Editor
             root.RightLocalPosition = ToUnity(settings.RightLocalPosition);
             root.LeftEndpoint = ToUnity(settings.LeftEndpoint);
             root.RightEndpoint = ToUnity(settings.RightEndpoint);
+            root.LeftRestScale = leftRest;
+            root.RightRestScale = rightRest;
             root.UsedPreset = result.UsedPreset;
             root.PresetSource = result.PresetSource;
+            root.AppliedSettingsJson = JsonUtility.ToJson(settings);
         }
 
         static void RemoveExisting(Transform avatar)
@@ -212,6 +352,30 @@ namespace Harukoto.OpenOPPB.Editor
             if (existing != null)
             {
                 Undo.DestroyObjectImmediate(existing.gameObject);
+            }
+        }
+
+        static void RemoveOwnedConstraints(Transform avatar)
+        {
+            var markers = avatar.GetComponentsInChildren<OpenOppbMarker>(true);
+            for (var i = 0; i < markers.Length; i++)
+            {
+                var marker = markers[i];
+                if (marker == null)
+                {
+                    continue;
+                }
+
+                if (marker.Kind == MarkerKindParent)
+                {
+                    var constraint = marker.GetComponent<VRCParentConstraint>();
+                    if (constraint != null)
+                    {
+                        Undo.DestroyObjectImmediate(constraint);
+                    }
+                }
+
+                Undo.DestroyObjectImmediate(marker);
             }
         }
 
@@ -393,15 +557,19 @@ namespace Harukoto.OpenOPPB.Editor
             Undo.RegisterCreatedObjectUndo(authoringObject, "Install OpenOPPB");
             authoringObject.transform.SetParent(root, false);
             var authoring = authoringObject.AddComponent<OpenOppbAuthoring>();
+            var leftChest =
+                request.LeftBone.parent != null ? request.LeftBone.parent : request.LeftBone;
+            var rightChest =
+                request.RightBone.parent != null ? request.RightBone.parent : request.RightBone;
             authoring.LeftHandle = CreateHandle(
                 authoringObject.transform,
                 "LeftHandle",
-                request.LeftBone.position
+                leftChest.position + ToUnity(settings.LeftLocalPosition)
             );
             authoring.RightHandle = CreateHandle(
                 authoringObject.transform,
                 "RightHandle",
-                request.RightBone.position
+                rightChest.position + ToUnity(settings.RightLocalPosition)
             );
             authoring.LeftEndpointHandle = CreateHandle(
                 authoringObject.transform,
@@ -434,6 +602,10 @@ namespace Harukoto.OpenOPPB.Editor
             {
                 constraint = Undo.AddComponent<VRCParentConstraint>(breast.gameObject);
             }
+            else
+            {
+                Undo.RecordObject(constraint, "Install OpenOPPB");
+            }
 
             constraint.ClearSources();
             AddSource(constraint, left ? variants.WeakLeft : variants.WeakRight, 1f);
@@ -448,6 +620,17 @@ namespace Harukoto.OpenOPPB.Editor
             constraint.IsActive = true;
             constraint.Locked = true;
             constraint.GlobalWeight = 1f;
+            var marker = breast.GetComponent<OpenOppbMarker>();
+            if (marker == null)
+            {
+                marker = Undo.AddComponent<OpenOppbMarker>(breast.gameObject);
+            }
+            else
+            {
+                Undo.RecordObject(marker, "Install OpenOPPB");
+            }
+
+            marker.Kind = MarkerKindParent;
         }
 
         static void AddSource(VRCParentConstraint constraint, Transform target, float weight)

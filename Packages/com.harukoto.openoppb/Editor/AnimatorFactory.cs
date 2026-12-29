@@ -26,7 +26,9 @@ namespace Harukoto.OpenOPPB.Editor
             string folder,
             OppbSettings settings,
             string leftBonePath,
-            string rightBonePath
+            string rightBonePath,
+            Vector3 leftRestScale,
+            Vector3 rightRestScale
         )
         {
             var result = new AnimatorBuildResult();
@@ -45,8 +47,15 @@ namespace Harukoto.OpenOPPB.Editor
             AddPhysBoneParameters(controller, "OP_PB_L");
             AddPhysBoneParameters(controller, "OP_PB_R");
             BuildModeLayer(controller, folder, leftBonePath, rightBonePath);
-            BuildSquishLayer(controller, folder, settings, leftBonePath, rightBonePath);
-            BuildGravityLayer(controller, folder, settings, leftBonePath, rightBonePath);
+            BuildDeformLayer(
+                controller,
+                folder,
+                settings,
+                leftBonePath,
+                rightBonePath,
+                leftRestScale,
+                rightRestScale
+            );
             result.Controller = controller;
             EditorUtility.SetDirty(controller);
             AssetDatabase.SaveAssets();
@@ -83,14 +92,39 @@ namespace Harukoto.OpenOPPB.Editor
                 state.motion = clip;
                 state.writeDefaultValues = true;
                 states[i] = state;
-                var transition = machine.AddAnyStateTransition(state);
-                transition.hasExitTime = false;
-                transition.duration = 0f;
-                transition.canTransitionToSelf = false;
-                transition.AddCondition(AnimatorConditionMode.Equals, i, "OpenOPPB_Mode");
             }
 
+            AddModeTransition(machine, states[0], 0, false, false);
+            AddModeTransition(machine, states[1], 1, true, false);
+            AddModeTransition(machine, states[2], 2, true, false);
+            AddModeTransition(machine, states[3], 3, false, false);
+            AddModeTransition(machine, states[3], 1, true, true);
+            AddModeTransition(machine, states[4], 4, false, false);
+            AddModeTransition(machine, states[4], 2, true, true);
             machine.defaultState = states[1];
+        }
+
+        static void AddModeTransition(
+            AnimatorStateMachine machine,
+            AnimatorState state,
+            int mode,
+            bool requireGravity,
+            bool gravityOn
+        )
+        {
+            var transition = machine.AddAnyStateTransition(state);
+            transition.hasExitTime = false;
+            transition.duration = 0f;
+            transition.canTransitionToSelf = false;
+            transition.AddCondition(AnimatorConditionMode.Equals, mode, "OpenOPPB_Mode");
+            if (requireGravity)
+            {
+                transition.AddCondition(
+                    gravityOn ? AnimatorConditionMode.If : AnimatorConditionMode.IfNot,
+                    0f,
+                    "OpenOPPB_Gravity"
+                );
+            }
         }
 
         static AnimationClip CreateModeClip(
@@ -164,15 +198,17 @@ namespace Harukoto.OpenOPPB.Editor
             return 4;
         }
 
-        static void BuildSquishLayer(
+        static void BuildDeformLayer(
             AnimatorController controller,
             string folder,
             OppbSettings settings,
             string leftBonePath,
-            string rightBonePath
+            string rightBonePath,
+            Vector3 leftRestScale,
+            Vector3 rightRestScale
         )
         {
-            controller.AddLayer("OpenOPPB Squish");
+            controller.AddLayer("OpenOPPB Deform");
             var layers = controller.layers;
             var layer = layers[layers.Length - 1];
             layer.defaultWeight = 1f;
@@ -182,31 +218,194 @@ namespace Harukoto.OpenOPPB.Editor
             var idle = machine.AddState("Idle");
             idle.motion = CreateScaleClip(
                 folder,
-                "OpenOPPB_Squish_Idle",
+                "OpenOPPB_Deform_Idle",
                 leftBonePath,
                 rightBonePath,
-                Vector3.one,
-                Vector3.one
+                leftRestScale,
+                rightRestScale
             );
             idle.writeDefaultValues = true;
-            var active = machine.AddState("Squish");
-            active.motion = CreateSquishTree(
+            var deform = machine.AddState("Deform");
+            deform.motion = CreateDeformTree(
                 controller,
                 folder,
                 settings,
                 leftBonePath,
-                rightBonePath
+                rightBonePath,
+                leftRestScale,
+                rightRestScale,
+                false,
+                "OpenOPPB_DeformTree"
             );
-            active.writeDefaultValues = true;
-            machine.defaultState = active;
-            var toIdle = active.AddTransition(idle);
-            toIdle.hasExitTime = false;
-            toIdle.duration = 0.05f;
-            toIdle.AddCondition(AnimatorConditionMode.IfNot, 0f, "OpenOPPB_Squish");
-            var toActive = idle.AddTransition(active);
-            toActive.hasExitTime = false;
-            toActive.duration = 0.05f;
-            toActive.AddCondition(AnimatorConditionMode.If, 0f, "OpenOPPB_Squish");
+            deform.writeDefaultValues = true;
+            var grabbed = machine.AddState("Grabbed");
+            grabbed.motion = CreateDeformTree(
+                controller,
+                folder,
+                settings,
+                leftBonePath,
+                rightBonePath,
+                leftRestScale,
+                rightRestScale,
+                true,
+                "OpenOPPB_GrabTree"
+            );
+            grabbed.writeDefaultValues = true;
+            machine.defaultState = deform;
+            AddBoolTransition(deform, idle, "OpenOPPB_Squish", false);
+            AddBoolTransition(grabbed, idle, "OpenOPPB_Squish", false);
+            var idleToDeform = idle.AddTransition(deform);
+            idleToDeform.hasExitTime = false;
+            idleToDeform.duration = 0.05f;
+            idleToDeform.AddCondition(AnimatorConditionMode.If, 0f, "OpenOPPB_Squish");
+            idleToDeform.AddCondition(AnimatorConditionMode.IfNot, 0f, "OP_PB_L_IsGrabbed");
+            idleToDeform.AddCondition(AnimatorConditionMode.IfNot, 0f, "OP_PB_R_IsGrabbed");
+            var idleToGrab = idle.AddTransition(grabbed);
+            idleToGrab.hasExitTime = false;
+            idleToGrab.duration = 0.05f;
+            idleToGrab.AddCondition(AnimatorConditionMode.If, 0f, "OpenOPPB_Squish");
+            idleToGrab.AddCondition(AnimatorConditionMode.If, 0f, "OP_PB_L_IsGrabbed");
+            var idleToGrabRight = idle.AddTransition(grabbed);
+            idleToGrabRight.hasExitTime = false;
+            idleToGrabRight.duration = 0.05f;
+            idleToGrabRight.AddCondition(AnimatorConditionMode.If, 0f, "OpenOPPB_Squish");
+            idleToGrabRight.AddCondition(AnimatorConditionMode.If, 0f, "OP_PB_R_IsGrabbed");
+            var deformToGrab = deform.AddTransition(grabbed);
+            deformToGrab.hasExitTime = false;
+            deformToGrab.duration = 0.05f;
+            deformToGrab.AddCondition(AnimatorConditionMode.If, 0f, "OP_PB_L_IsGrabbed");
+            var deformToGrabRight = deform.AddTransition(grabbed);
+            deformToGrabRight.hasExitTime = false;
+            deformToGrabRight.duration = 0.05f;
+            deformToGrabRight.AddCondition(AnimatorConditionMode.If, 0f, "OP_PB_R_IsGrabbed");
+            var grabToDeform = grabbed.AddTransition(deform);
+            grabToDeform.hasExitTime = false;
+            grabToDeform.duration = 0.05f;
+            grabToDeform.AddCondition(AnimatorConditionMode.IfNot, 0f, "OP_PB_L_IsGrabbed");
+            grabToDeform.AddCondition(AnimatorConditionMode.IfNot, 0f, "OP_PB_R_IsGrabbed");
+            grabToDeform.AddCondition(AnimatorConditionMode.If, 0f, "OpenOPPB_Squish");
+        }
+
+        static void AddBoolTransition(
+            AnimatorState from,
+            AnimatorState to,
+            string parameter,
+            bool expected
+        )
+        {
+            var transition = from.AddTransition(to);
+            transition.hasExitTime = false;
+            transition.duration = 0.05f;
+            transition.AddCondition(
+                expected ? AnimatorConditionMode.If : AnimatorConditionMode.IfNot,
+                0f,
+                parameter
+            );
+        }
+
+        static Motion CreateDeformTree(
+            AnimatorController controller,
+            string folder,
+            OppbSettings settings,
+            string leftBonePath,
+            string rightBonePath,
+            Vector3 leftRestScale,
+            Vector3 rightRestScale,
+            bool grabbed,
+            string name
+        )
+        {
+            var stretchTree = new BlendTree();
+            stretchTree.name = name;
+            stretchTree.blendType = BlendTreeType.Simple1D;
+            stretchTree.blendParameter = "OP_PB_L_Stretch";
+            stretchTree.useAutomaticThresholds = false;
+            stretchTree.AddChild(
+                CreateAngleTree(
+                    controller,
+                    folder,
+                    settings,
+                    leftBonePath,
+                    rightBonePath,
+                    leftRestScale,
+                    rightRestScale,
+                    grabbed,
+                    0f,
+                    name + "_S0"
+                ),
+                0f
+            );
+            stretchTree.AddChild(
+                CreateAngleTree(
+                    controller,
+                    folder,
+                    settings,
+                    leftBonePath,
+                    rightBonePath,
+                    leftRestScale,
+                    rightRestScale,
+                    grabbed,
+                    1f,
+                    name + "_S1"
+                ),
+                1f
+            );
+            AssetDatabase.AddObjectToAsset(stretchTree, controller);
+            return stretchTree;
+        }
+
+        static Motion CreateAngleTree(
+            AnimatorController controller,
+            string folder,
+            OppbSettings settings,
+            string leftBonePath,
+            string rightBonePath,
+            Vector3 leftRestScale,
+            Vector3 rightRestScale,
+            bool grabbed,
+            float stretch,
+            string name
+        )
+        {
+            var angleTree = new BlendTree();
+            angleTree.name = name;
+            angleTree.blendType = BlendTreeType.Simple1D;
+            angleTree.blendParameter = "OP_PB_L_Angle";
+            angleTree.useAutomaticThresholds = false;
+            angleTree.AddChild(
+                CreateSquishTree(
+                    controller,
+                    folder,
+                    settings,
+                    leftBonePath,
+                    rightBonePath,
+                    leftRestScale,
+                    rightRestScale,
+                    grabbed,
+                    stretch,
+                    0f,
+                    name + "_A0"
+                ),
+                0f
+            );
+            angleTree.AddChild(
+                CreateSquishTree(
+                    controller,
+                    folder,
+                    settings,
+                    leftBonePath,
+                    rightBonePath,
+                    leftRestScale,
+                    rightRestScale,
+                    grabbed,
+                    stretch,
+                    1f,
+                    name + "_A1"
+                ),
+                1f
+            );
+            AssetDatabase.AddObjectToAsset(angleTree, controller);
+            return angleTree;
         }
 
         static Motion CreateSquishTree(
@@ -214,112 +413,104 @@ namespace Harukoto.OpenOPPB.Editor
             string folder,
             OppbSettings settings,
             string leftBonePath,
-            string rightBonePath
+            string rightBonePath,
+            Vector3 leftRestScale,
+            Vector3 rightRestScale,
+            bool grabbed,
+            float stretch,
+            float angle,
+            string name
         )
         {
             var tree = new BlendTree();
-            tree.name = "OpenOPPB_SquishTree";
+            tree.name = name;
             tree.blendType = BlendTreeType.FreeformCartesian2D;
             tree.blendParameter = "OP_PB_L_Squish";
             tree.blendParameterY = "OP_PB_R_Squish";
             tree.useAutomaticThresholds = false;
-            var rest = CreateScaleClip(
-                folder,
-                "OpenOPPB_Squish_Rest",
-                leftBonePath,
-                rightBonePath,
-                Vector3.one,
-                Vector3.one
+            var restLeft = ComposeScale(leftRestScale, 0f, stretch, grabbed, angle, settings);
+            var restRight = ComposeScale(rightRestScale, 0f, stretch, grabbed, angle, settings);
+            var squishLeft = ComposeScale(leftRestScale, 1f, stretch, grabbed, angle, settings);
+            var squishRight = ComposeScale(rightRestScale, 1f, stretch, grabbed, angle, settings);
+            tree.AddChild(
+                CreateScaleClip(
+                    folder,
+                    name + "_Rest",
+                    leftBonePath,
+                    rightBonePath,
+                    restLeft,
+                    restRight
+                ),
+                new Vector2(0f, 0f)
             );
-            var leftScale = SquishMapping.ScaleFromPhysBone(
-                1f,
-                0f,
-                true,
-                0f,
-                settings.SquishAmount,
-                settings.StretchAmount,
-                settings.SideFlowAmount
+            tree.AddChild(
+                CreateScaleClip(
+                    folder,
+                    name + "_Left",
+                    leftBonePath,
+                    rightBonePath,
+                    squishLeft,
+                    restRight
+                ),
+                new Vector2(1f, 0f)
             );
-            var rightScale = leftScale;
-            var leftClip = CreateScaleClip(
-                folder,
-                "OpenOPPB_Squish_Left",
-                leftBonePath,
-                rightBonePath,
-                ToUnity(leftScale),
-                Vector3.one
+            tree.AddChild(
+                CreateScaleClip(
+                    folder,
+                    name + "_Right",
+                    leftBonePath,
+                    rightBonePath,
+                    restLeft,
+                    squishRight
+                ),
+                new Vector2(0f, 1f)
             );
-            var rightClip = CreateScaleClip(
-                folder,
-                "OpenOPPB_Squish_Right",
-                leftBonePath,
-                rightBonePath,
-                Vector3.one,
-                ToUnity(rightScale)
+            tree.AddChild(
+                CreateScaleClip(
+                    folder,
+                    name + "_Both",
+                    leftBonePath,
+                    rightBonePath,
+                    squishLeft,
+                    squishRight
+                ),
+                new Vector2(1f, 1f)
             );
-            var bothClip = CreateScaleClip(
-                folder,
-                "OpenOPPB_Squish_Both",
-                leftBonePath,
-                rightBonePath,
-                ToUnity(leftScale),
-                ToUnity(rightScale)
-            );
-            tree.AddChild(rest, new Vector2(0f, 0f));
-            tree.AddChild(leftClip, new Vector2(1f, 0f));
-            tree.AddChild(rightClip, new Vector2(0f, 1f));
-            tree.AddChild(bothClip, new Vector2(1f, 1f));
             AssetDatabase.AddObjectToAsset(tree, controller);
             return tree;
         }
 
-        static void BuildGravityLayer(
-            AnimatorController controller,
-            string folder,
-            OppbSettings settings,
-            string leftBonePath,
-            string rightBonePath
+        static Vector3 ComposeScale(
+            Vector3 rest,
+            float squish,
+            float stretch,
+            bool grabbed,
+            float angle,
+            OppbSettings settings
         )
         {
-            controller.AddLayer("OpenOPPB GravityPose");
-            var layers = controller.layers;
-            var layer = layers[layers.Length - 1];
-            layer.defaultWeight = 1f;
-            layers[layers.Length - 1] = layer;
-            controller.layers = layers;
-            var machine = layer.stateMachine;
-            var state = machine.AddState("Pose");
-            state.writeDefaultValues = true;
-            var tree = new BlendTree();
-            tree.name = "OpenOPPB_GravityTree";
-            tree.blendType = BlendTreeType.Simple1D;
-            tree.blendParameter = "OP_PB_L_Angle";
-            tree.useAutomaticThresholds = false;
-            var rest = CreateScaleClip(
-                folder,
-                "OpenOPPB_Gravity_Rest",
-                leftBonePath,
-                rightBonePath,
-                Vector3.one,
-                Vector3.one
+            var squishScale = SquishMapping.ScaleFromPhysBone(
+                squish,
+                stretch,
+                grabbed,
+                angle,
+                settings.SquishAmount,
+                settings.StretchAmount,
+                settings.SideFlowAmount
             );
-            var flatten = GravityPoseMapping.FlattenFromAngle(1f);
-            var side = GravityPoseMapping.SideFlowFromAngle(1f, settings.SideFlowAmount);
-            var droop = GravityPoseMapping.DroopFromAngle(1f);
-            var posed = new Vector3(1f + side, 1f - flatten + droop * 0.25f, 1f - flatten * 0.65f);
-            var posedClip = CreateScaleClip(
-                folder,
-                "OpenOPPB_Gravity_Posed",
-                leftBonePath,
-                rightBonePath,
-                posed,
-                posed
+            var flatten = GravityPoseMapping.FlattenFromAngle(angle);
+            var side = GravityPoseMapping.SideFlowFromAngle(angle, settings.SideFlowAmount);
+            var droop = GravityPoseMapping.DroopFromAngle(angle);
+            var gravity = new Vector3(
+                1f + side,
+                1f - flatten + droop * 0.25f,
+                1f - flatten * 0.65f
             );
-            tree.AddChild(rest, 0f);
-            tree.AddChild(posedClip, 1f);
-            AssetDatabase.AddObjectToAsset(tree, controller);
-            state.motion = tree;
-            machine.defaultState = state;
+            return new Vector3(
+                rest.x * squishScale.X * gravity.x,
+                rest.y * squishScale.Y * gravity.y,
+                rest.z * squishScale.Z * gravity.z
+            );
         }
 
         static AnimationClip CreateScaleClip(
@@ -362,11 +553,6 @@ namespace Harukoto.OpenOPPB.Editor
         {
             var curve = AnimationCurve.Constant(0f, 0f, value);
             clip.SetCurve(path, type, property, curve);
-        }
-
-        static Vector3 ToUnity(Vec3 value)
-        {
-            return new Vector3(value.X, value.Y, value.Z);
         }
     }
 }

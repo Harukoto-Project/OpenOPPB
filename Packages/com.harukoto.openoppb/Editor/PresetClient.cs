@@ -46,6 +46,8 @@ namespace Harukoto.OpenOPPB.Editor
                             result.Message = "APIへの接続がタイムアウトしました";
                             return result;
                         }
+
+                        System.Threading.Thread.Sleep(15);
                     }
 
                     if (request.result != UnityWebRequest.Result.Success)
@@ -117,6 +119,8 @@ namespace Harukoto.OpenOPPB.Editor
                             message = "APIへの接続がタイムアウトしました";
                             return false;
                         }
+
+                        System.Threading.Thread.Sleep(15);
                     }
 
                     if (request.result != UnityWebRequest.Result.Success)

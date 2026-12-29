@@ -1,4 +1,3 @@
-using System.Text;
 using Harukoto.OpenOPPB;
 using UnityEditor;
 using UnityEngine;
@@ -27,12 +26,12 @@ namespace Harukoto.OpenOPPB.Editor
             info.AvatarName = descriptor != null ? descriptor.gameObject.name : string.Empty;
             info.PrefabGuid = FindGuid(descriptor != null ? descriptor.gameObject : null);
             info.FbxGuid = FindMeshGuid(descriptor);
-            info.BoneSignature = BuildBoneSignature(descriptor, left, right);
+            info.BoneSignature = BuildBoneSignature(left, right);
             info.IdentityHash = IdentityHash.Compute(
-                info.AvatarName,
                 info.PrefabGuid,
                 info.FbxGuid,
-                info.BoneSignature
+                left != null ? left.name : string.Empty,
+                right != null ? right.name : string.Empty
             );
             return info;
         }
@@ -77,28 +76,11 @@ namespace Harukoto.OpenOPPB.Editor
             return AssetDatabase.AssetPathToGUID(path);
         }
 
-        static string BuildBoneSignature(
-            VRCAvatarDescriptor descriptor,
-            Transform left,
-            Transform right
-        )
+        static string BuildBoneSignature(Transform left, Transform right)
         {
-            var builder = new StringBuilder();
-            if (descriptor != null)
-            {
-                var transforms = descriptor.GetComponentsInChildren<Transform>(true);
-                builder.Append(transforms.Length);
-            }
-
-            builder.Append('|');
-            builder.Append(left != null ? left.name : string.Empty);
-            builder.Append('|');
-            builder.Append(right != null ? right.name : string.Empty);
-            builder.Append('|');
-            builder.Append(left != null ? left.childCount : 0);
-            builder.Append('|');
-            builder.Append(right != null ? right.childCount : 0);
-            return builder.ToString();
+            return (left != null ? left.name : string.Empty)
+                + "|"
+                + (right != null ? right.name : string.Empty);
         }
     }
 }

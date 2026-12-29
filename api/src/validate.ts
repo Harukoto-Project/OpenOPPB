@@ -20,6 +20,7 @@ export type ValidationOk<T> = {
 export type ValidationResult<T> = ValidationOk<T> | ValidationError;
 
 const avatarIdPattern = /^[A-Za-z0-9._:-]{8,128}$/;
+const MAX_BONES = 32;
 
 export function validateAvatarId(value: string): boolean {
   return avatarIdPattern.test(value);
@@ -33,22 +34,38 @@ export function parseReport(input: unknown): ValidationResult<ReportPayload> {
 
   const avatarId = asString(readKey(root, 'avatarId'));
   const avatarName = asString(readKey(root, 'avatarName'));
-  const identityHash = asString(readKey(root, 'identityHash')) ?? avatarId;
-  const prefabGuid = asString(readKey(root, 'prefabGuid')) ?? '';
-  const fbxGuid = asString(readKey(root, 'fbxGuid')) ?? '';
+  const identityRaw = readKey(root, 'identityHash');
+  const prefabRaw = readKey(root, 'prefabGuid');
+  const fbxRaw = readKey(root, 'fbxGuid');
   if (!avatarId || !validateAvatarId(avatarId)) {
     return { ok: false, error: 'avatarId is invalid' };
   }
   if (!avatarName || avatarName.trim().length === 0) {
     return { ok: false, error: 'avatarName is required' };
   }
-  if (!identityHash || identityHash.length < 8) {
+  if (avatarName.length > 128) {
+    return { ok: false, error: 'avatarName is too long' };
+  }
+  const identityHash =
+    identityRaw === undefined ? avatarId : asString(identityRaw);
+  if (!identityHash || identityHash.length < 8 || identityHash.length > 128) {
     return { ok: false, error: 'identityHash is invalid' };
+  }
+  const prefabGuid = optionalString(prefabRaw, 64, 'prefabGuid');
+  if (!prefabGuid.ok) {
+    return prefabGuid;
+  }
+  const fbxGuid = optionalString(fbxRaw, 64, 'fbxGuid');
+  if (!fbxGuid.ok) {
+    return fbxGuid;
   }
 
   const bonesRaw = asArray(readKey(root, 'bones'));
   if (!bonesRaw || bonesRaw.length === 0) {
     return { ok: false, error: 'bones is required' };
+  }
+  if (bonesRaw.length > MAX_BONES) {
+    return { ok: false, error: 'bones exceeds limit' };
   }
   const bones: ReportBone[] = [];
   for (const item of bonesRaw) {
@@ -70,12 +87,30 @@ export function parseReport(input: unknown): ValidationResult<ReportPayload> {
       avatarId,
       avatarName: avatarName.trim(),
       identityHash,
-      prefabGuid,
-      fbxGuid,
+      prefabGuid: prefabGuid.value,
+      fbxGuid: fbxGuid.value,
       bones,
       settings: settings.value,
     },
   };
+}
+
+function optionalString(
+  value: unknown,
+  max: number,
+  field: string,
+): ValidationResult<string> {
+  if (value === undefined) {
+    return { ok: true, value: '' };
+  }
+  const text = asString(value);
+  if (text === null) {
+    return { ok: false, error: `${field} is invalid` };
+  }
+  if (text.length > max) {
+    return { ok: false, error: `${field} is too long` };
+  }
+  return { ok: true, value: text };
 }
 
 function parseBone(input: unknown): ValidationResult<ReportBone> {
@@ -84,12 +119,23 @@ function parseBone(input: unknown): ValidationResult<ReportBone> {
     return { ok: false, error: 'bone must be an object' };
   }
   const name = asString(readKey(root, 'name'));
-  const path = asString(readKey(root, 'path')) ?? '';
-  const side = asString(readKey(root, 'side')) ?? '';
+  const pathRaw = readKey(root, 'path');
+  const sideRaw = readKey(root, 'side');
   const length = asNumber(readKey(root, 'length'));
   const localPosition = parseVec3(readKey(root, 'localPosition'));
   if (!name || name.trim().length === 0) {
     return { ok: false, error: 'bone name is required' };
+  }
+  if (name.length > 128) {
+    return { ok: false, error: 'bone name is too long' };
+  }
+  const path = optionalString(pathRaw, 512, 'bone path');
+  if (!path.ok) {
+    return path;
+  }
+  const side = optionalString(sideRaw, 16, 'bone side');
+  if (!side.ok) {
+    return side;
   }
   if (length === null) {
     return { ok: false, error: 'bone length is required' };
@@ -101,8 +147,8 @@ function parseBone(input: unknown): ValidationResult<ReportBone> {
     ok: true,
     value: {
       name: name.trim(),
-      path,
-      side,
+      path: path.value,
+      side: side.value,
       localPosition: localPosition.value,
       length,
     },
@@ -202,13 +248,13 @@ function parseForces(input: unknown): ValidationResult<PhysBoneForces> {
   const gravity = asNumber(readKey(root, 'gravity'));
   const gravityFalloff = asNumber(readKey(root, 'gravityFalloff'));
   const radius = asNumber(readKey(root, 'radius'));
-  const maxAngle = asNumber(readKey(root, 'maxAngle')) ?? 45;
-  const stretchMotion = asNumber(readKey(root, 'stretchMotion')) ?? 0.35;
-  const maxStretch = asNumber(readKey(root, 'maxStretch')) ?? 0.2;
-  const maxSquish = asNumber(readKey(root, 'maxSquish')) ?? 0.25;
-  const integrationType = asNumber(readKey(root, 'integrationType')) ?? 0;
-  const omega0Hz = asNumber(readKey(root, 'omega0Hz')) ?? 2;
-  const zeta = asNumber(readKey(root, 'zeta')) ?? 0.1;
+  const maxAngle = optionalNumber(root, 'maxAngle', 45);
+  const stretchMotion = optionalNumber(root, 'stretchMotion', 0.35);
+  const maxStretch = optionalNumber(root, 'maxStretch', 0.2);
+  const maxSquish = optionalNumber(root, 'maxSquish', 0.25);
+  const integrationType = optionalNumber(root, 'integrationType', 0);
+  const omega0Hz = optionalNumber(root, 'omega0Hz', 2);
+  const zeta = optionalNumber(root, 'zeta', 0.1);
   if (
     pull === null ||
     spring === null ||
@@ -221,6 +267,27 @@ function parseForces(input: unknown): ValidationResult<PhysBoneForces> {
   ) {
     return { ok: false, error: 'physbone force fields are required' };
   }
+  if (!maxAngle.ok) {
+    return maxAngle;
+  }
+  if (!stretchMotion.ok) {
+    return stretchMotion;
+  }
+  if (!maxStretch.ok) {
+    return maxStretch;
+  }
+  if (!maxSquish.ok) {
+    return maxSquish;
+  }
+  if (!integrationType.ok) {
+    return integrationType;
+  }
+  if (!omega0Hz.ok) {
+    return omega0Hz;
+  }
+  if (!zeta.ok) {
+    return zeta;
+  }
   return {
     ok: true,
     value: {
@@ -232,15 +299,31 @@ function parseForces(input: unknown): ValidationResult<PhysBoneForces> {
       gravity,
       gravityFalloff,
       radius,
-      maxAngle,
-      stretchMotion,
-      maxStretch,
-      maxSquish,
-      integrationType,
-      omega0Hz,
-      zeta,
+      maxAngle: maxAngle.value,
+      stretchMotion: stretchMotion.value,
+      maxStretch: maxStretch.value,
+      maxSquish: maxSquish.value,
+      integrationType: integrationType.value,
+      omega0Hz: omega0Hz.value,
+      zeta: zeta.value,
     },
   };
+}
+
+function optionalNumber(
+  root: Record<string, unknown>,
+  key: string,
+  fallback: number,
+): ValidationResult<number> {
+  const raw = readKey(root, key);
+  if (raw === undefined) {
+    return { ok: true, value: fallback };
+  }
+  const value = asNumber(raw);
+  if (value === null) {
+    return { ok: false, error: `${key} is invalid` };
+  }
+  return { ok: true, value };
 }
 
 function parseVec3(input: unknown): ValidationResult<Vec3> {

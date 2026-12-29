@@ -24,6 +24,11 @@ namespace Harukoto.OpenOPPB
             return Clamp(value, 0f, 1f);
         }
 
+        public static bool IsFinite(float value)
+        {
+            return !float.IsNaN(value) && !float.IsInfinity(value);
+        }
+
         public static float Lerp(float a, float b, float t)
         {
             return a + (b - a) * Clamp01(t);

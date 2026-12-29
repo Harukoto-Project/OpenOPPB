@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
 import { cors } from 'hono/cors';
 import { clampReport } from './clamp';
 import { hashIp } from './rateLimit';
@@ -19,15 +20,29 @@ export type AppOptions = {
   now?: () => number;
 };
 
+const BODY_LIMIT_BYTES = 64 * 1024;
+
 export function createApp(options: AppOptions) {
   const app = new Hono<{ Bindings: AppBindings }>().basePath('/services/oppb');
   app.use('*', cors());
+  app.use(
+    '/reports',
+    bodyLimit({
+      maxSize: BODY_LIMIT_BYTES,
+      onError: (c) => c.json({ error: 'payload too large' }, 413),
+    }),
+  );
 
   app.get('/health', (c) => c.json({ ok: true }));
 
   app.get('/presets', async (c) => {
-    const presets = await options.store.listPresets();
-    return c.json({ presets });
+    const limitRaw = Number(c.req.query('limit') ?? '50');
+    const limit = Number.isFinite(limitRaw)
+      ? Math.min(100, Math.max(1, Math.floor(limitRaw)))
+      : 50;
+    const cursor = c.req.query('cursor') ?? null;
+    const page = await options.store.listPresets(limit, cursor);
+    return c.json(page);
   });
 
   app.get('/presets/:avatarId', async (c) => {
@@ -48,7 +63,10 @@ export function createApp(options: AppOptions) {
       c.req.header('cf-connecting-ip') ??
       c.req.header('x-forwarded-for')?.split(',')[0]?.trim() ??
       '0.0.0.0';
-    const salt = options.salt ?? c.env?.IP_HASH_SALT ?? 'openoppb-dev-salt';
+    const salt = options.salt ?? c.env?.IP_HASH_SALT;
+    if (!salt) {
+      return c.json({ error: 'server is not configured' }, 503);
+    }
     const max = Number(options.rateLimit?.max ?? c.env?.RATE_LIMIT_MAX ?? 20);
     const windowSec = Number(
       options.rateLimit?.windowSec ?? c.env?.RATE_LIMIT_WINDOW_SEC ?? 3600,
@@ -81,8 +99,19 @@ export function createApp(options: AppOptions) {
     }
 
     const clamped = clampReport(parsed.value);
-    const preset = await options.store.insertReport(clamped, nowMs);
-    return c.json({ ok: true, preset }, 201);
+    const inserted = await options.store.insertReport(clamped, ipHash, nowMs);
+    if (!inserted.ok) {
+      return c.json({ error: inserted.error }, inserted.status);
+    }
+    return c.json(
+      {
+        ok: true,
+        published: inserted.published,
+        reportCount: inserted.reportCount,
+        preset: inserted.preset,
+      },
+      201,
+    );
   });
 
   return app;
