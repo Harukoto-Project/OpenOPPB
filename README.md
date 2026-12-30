@@ -45,6 +45,18 @@ OpenOPPAIの研究ノートにあるばね・ダンパーモデル
 
 オフライン時は同梱のサイズ別デフォルトプリセットと汎用設定を使います。
 
+### NatuPy標準プリセット
+
+Unity Editorの「標準プリセット（NatuPy・オフライン）」から、9サイズ（100〜984.55mL）と条件を選べます。プリセットは[NatuPy](https://github.com/mino-minomushi/NatuPy)に基づきます。NatuPyはMITライセンス、Copyright (c) 2026 るーです。ライセンス全文は`THIRD_PARTY_NOTICES.md`に記載しています。
+
+NatuPy作者から大人のキャラクター専用とのお願いがあります。これはライセンスに条件を追加するものではありません。`sports`（スポブラ）条件には作者による信頼性が低い旨の注記があり、選択時に警告を表示します。
+
+フィットは`tools/natupy-fit/fit_presets.py`で再現できます。NatuPyの取得、実行、生成JSONの確認手順は`tools/natupy-fit/README.md`を参照してください。
+
+### 水風船モーション
+
+水風船モーションは常に有効です。通常モードでは二次揺れPhysBoneと体積保存つぶれ・伸びを適用し、PhysBoneが片側+1、両側合計+2、Constraint合計+1です。左右の胸ボーンの親が異なる場合はConstraintが合計+2になります。同期Expressionパラメータは+0bitです。既存胸PhysBoneとの併用モードでは体積保存つぶれ・伸びのみを適用し、PhysBone+0、Constraint+0、同期Expressionパラメータ+0bitです。
+
 ## API
 
 公開URLは`https://api.hrkt.org/services/oppb/*`です。認証はありません。

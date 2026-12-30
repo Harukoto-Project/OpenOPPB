@@ -21,6 +21,7 @@ namespace Harukoto.OpenOPPB
         public float SquishAmount;
         public float StretchAmount;
         public float SideFlowAmount;
+        public WaterBalloonSettings WaterBalloon;
 
         public OppbSettings()
         {
@@ -28,6 +29,7 @@ namespace Harukoto.OpenOPPB
             Strong = new PhysBoneForces();
             WeakGravity = new PhysBoneForces();
             StrongGravity = new PhysBoneForces();
+            WaterBalloon = null;
         }
     }
 }

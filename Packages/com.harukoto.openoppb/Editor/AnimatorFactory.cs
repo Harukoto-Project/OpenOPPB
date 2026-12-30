@@ -80,7 +80,14 @@ namespace Harukoto.OpenOPPB.Editor
             {
                 controller.AddParameter("OpenOPPB_Mode", AnimatorControllerParameterType.Int);
                 controller.AddParameter("OpenOPPB_Gravity", AnimatorControllerParameterType.Bool);
-                BuildModeLayer(controller, folder, leftBonePath, rightBonePath);
+                BuildModeLayer(
+                    controller,
+                    folder,
+                    leftBonePath,
+                    rightBonePath,
+                    settings.WaterBalloon,
+                    settings.WaterBalloon != null
+                );
                 BuildDeformLayer(
                     controller,
                     folder,
@@ -112,7 +119,9 @@ namespace Harukoto.OpenOPPB.Editor
             AnimatorController controller,
             string folder,
             string leftBonePath,
-            string rightBonePath
+            string rightBonePath,
+            WaterBalloonSettings waterBalloon,
+            bool hasSecondary
         )
         {
             var layer = controller.layers[0];
@@ -124,7 +133,14 @@ namespace Harukoto.OpenOPPB.Editor
             var states = new AnimatorState[VariantNames.Length];
             for (var i = 0; i < VariantNames.Length; i++)
             {
-                var clip = CreateModeClip(folder, i, leftBonePath, rightBonePath);
+                var clip = CreateModeClip(
+                    folder,
+                    i,
+                    leftBonePath,
+                    rightBonePath,
+                    waterBalloon,
+                    hasSecondary
+                );
                 var state = machine.AddState(VariantNames[i]);
                 state.motion = clip;
                 state.writeDefaultValues = true;
@@ -168,7 +184,9 @@ namespace Harukoto.OpenOPPB.Editor
             string folder,
             int mode,
             string leftBonePath,
-            string rightBonePath
+            string rightBonePath,
+            WaterBalloonSettings waterBalloon,
+            bool hasSecondary
         )
         {
             var clip = new AnimationClip();
@@ -185,14 +203,30 @@ namespace Harukoto.OpenOPPB.Editor
                     active
                 );
             }
+            if (hasSecondary)
+            {
+                SetConstant(
+                    clip,
+                    "OpenOPPB/Variants/WaterBalloonSecondary",
+                    typeof(GameObject),
+                    "m_IsActive",
+                    mode == 0 ? 0f : 1f
+                );
+            }
 
-            WriteConstraintWeights(clip, leftBonePath, mode);
-            WriteConstraintWeights(clip, rightBonePath, mode);
+            WriteConstraintWeights(clip, leftBonePath, mode, waterBalloon, hasSecondary);
+            WriteConstraintWeights(clip, rightBonePath, mode, waterBalloon, hasSecondary);
             var path = folder + "/" + clip.name + ".anim";
             return GeneratedAssetWriter.SaveAsset(clip, path);
         }
 
-        static void WriteConstraintWeights(AnimationClip clip, string bonePath, int mode)
+        static void WriteConstraintWeights(
+            AnimationClip clip,
+            string bonePath,
+            int mode,
+            WaterBalloonSettings waterBalloon,
+            bool hasSecondary
+        )
         {
             if (string.IsNullOrEmpty(bonePath))
             {
@@ -203,9 +237,21 @@ namespace Harukoto.OpenOPPB.Editor
             SetConstant(clip, bonePath, type, "GlobalWeight", mode == 0 ? 0f : 1f);
             SetConstant(clip, bonePath, type, "IsActive", mode == 0 ? 0f : 1f);
             var sourceIndex = SourceIndexForMode(mode);
-            for (var i = 0; i < 5; i++)
+            for (var i = 0; i < (hasSecondary ? 6 : 5); i++)
             {
                 var weight = i == sourceIndex ? 1f : 0f;
+                if (mode == 0 && i == 0)
+                    weight = 1f;
+                if (hasSecondary && mode != 0)
+                {
+                    var blend = Mathx.Clamp(waterBalloon.SecondaryBlendWeight, 0.05f, 0.45f);
+                    if (mode == 2 || mode == 4)
+                        blend *= 0.65f;
+                    if (i == sourceIndex)
+                        weight = 1f - blend;
+                    if (i == 5)
+                        weight = blend;
+                }
                 SetConstant(clip, bonePath, type, "Sources.source" + i + ".Weight", weight);
             }
         }
@@ -736,7 +782,8 @@ namespace Harukoto.OpenOPPB.Editor
                 poseAngle,
                 settings.SquishAmount,
                 settings.StretchAmount,
-                settings.SideFlowAmount
+                settings.SideFlowAmount,
+                settings.WaterBalloon != null ? settings.WaterBalloon.VolumePreserveStrength : 0f
             );
             var gravity = Vector3.one;
             if (includeGravity)

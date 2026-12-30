@@ -1,3 +1,4 @@
+using System;
 using Harukoto.OpenOPPB;
 using nadena.dev.modular_avatar.core;
 using UnityEditor;
@@ -16,6 +17,9 @@ namespace Harukoto.OpenOPPB.Editor
         public Transform RightBone;
         public bool ApplyPresetIfAvailable;
         public bool KeepExistingBreastPhysics;
+        public bool UseNatuPyPreset;
+        public float NatuPyVolumeMl = 400f;
+        public string NatuPyCondition = "none";
         public string ApiBaseUrl;
         public OppbSettings OverrideSettings;
     }
@@ -81,6 +85,29 @@ namespace Harukoto.OpenOPPB.Editor
                 rightLength
             );
             var settings = GenericDefaults.Compute(metrics);
+            if (request.UseNatuPyPreset)
+            {
+                try
+                {
+                    var catalog = LoadNatuPyPresets();
+                    var preset = catalog.Find(request.NatuPyVolumeMl, request.NatuPyCondition);
+                    if (preset != null)
+                    {
+                        settings = NatuPyPresetCatalog.ApplyTo(settings, preset);
+                        result.PresetSource = "natupy";
+                    }
+                    else
+                    {
+                        Debug.LogWarning(
+                            "NatuPyプリセットが見つからないため、汎用設定を使用します。"
+                        );
+                    }
+                }
+                catch (Exception)
+                {
+                    Debug.LogWarning("NatuPyプリセットを読み込めないため、汎用設定を使用します。");
+                }
+            }
             var identity = AvatarIdentity.Capture(avatar, request.LeftBone, request.RightBone);
             if (request.ApplyPresetIfAvailable)
             {
@@ -93,13 +120,16 @@ namespace Harukoto.OpenOPPB.Editor
                 }
                 else
                 {
-                    var bundled = BundledPresets.PickBySize(metrics.BreastSize);
-                    settings = PresetApply.Merge(settings, bundled);
-                    result.PresetSource = fetched.ReachedApi ? "bundled" : "generic";
-                    if (!fetched.ReachedApi)
+                    if (!request.UseNatuPyPreset)
                     {
-                        settings = GenericDefaults.Compute(metrics);
-                        result.PresetSource = "generic";
+                        var bundled = BundledPresets.PickBySize(metrics.BreastSize);
+                        settings = PresetApply.Merge(settings, bundled);
+                        result.PresetSource = fetched.ReachedApi ? "bundled" : "generic";
+                        if (!fetched.ReachedApi)
+                        {
+                            settings = GenericDefaults.Compute(metrics);
+                            result.PresetSource = "generic";
+                        }
                     }
                 }
             }
@@ -107,6 +137,13 @@ namespace Harukoto.OpenOPPB.Editor
             if (request.OverrideSettings != null)
             {
                 settings = PresetApply.Clone(request.OverrideSettings);
+            }
+            if (settings.WaterBalloon == null || settings.WaterBalloon.SecondaryForces == null)
+            {
+                settings.WaterBalloon = WaterBalloonSettings.CreateDefault(
+                    settings.Weak,
+                    settings.BreastSize
+                );
             }
 
             Undo.IncrementCurrentGroup();
@@ -203,6 +240,17 @@ namespace Harukoto.OpenOPPB.Editor
             }
 
             return result;
+        }
+
+        static NatuPyPresetCatalog LoadNatuPyPresets()
+        {
+            var asset = Resources.Load<TextAsset>("OpenOppbNatuPyPresets");
+            if (asset == null)
+            {
+                throw new InvalidOperationException("同梱プリセットがありません。");
+            }
+
+            return NatuPyPresetCatalog.FromJson(asset.text);
         }
 
         public static string ValidateBones(Transform avatar, Transform left, Transform right)
@@ -672,6 +720,9 @@ namespace Harukoto.OpenOPPB.Editor
             root.KeepExistingBreastPhysics = request.KeepExistingBreastPhysics;
             root.LeftPhysBoneParameter = leftPrefix;
             root.RightPhysBoneParameter = rightPrefix;
+            root.UseNatuPyPreset = request.UseNatuPyPreset;
+            root.NatuPyVolumeMl = request.NatuPyVolumeMl;
+            root.NatuPyCondition = request.NatuPyCondition;
         }
 
         static void RemoveExisting(Transform avatar)
@@ -817,7 +868,68 @@ namespace Harukoto.OpenOPPB.Editor
             variantsRoot.transform.Find("Strong").gameObject.SetActive(false);
             variantsRoot.transform.Find("WeakGravity").gameObject.SetActive(false);
             variantsRoot.transform.Find("StrongGravity").gameObject.SetActive(false);
+            if (settings.WaterBalloon != null)
+            {
+                var secondary = EnsureGroup(variantsRoot.transform, "WaterBalloonSecondary", true);
+                var leftChest =
+                    request.LeftBone.parent != null ? request.LeftBone.parent : request.LeftBone;
+                var rightChest =
+                    request.RightBone.parent != null ? request.RightBone.parent : request.RightBone;
+                var leftFollow = CreateChestFollow(secondary, leftChest, "ChestFollow");
+                var rightFollow =
+                    leftChest == rightChest
+                        ? leftFollow
+                        : CreateChestFollow(secondary, rightChest, "ChestFollowRight");
+                var left = CreateSecondaryBone(
+                    leftFollow,
+                    "Left",
+                    request.LeftBone,
+                    settings.WaterBalloon.SecondaryForces,
+                    ToUnity(settings.LeftEndpoint)
+                );
+                var right = CreateSecondaryBone(
+                    rightFollow,
+                    "Right",
+                    request.RightBone,
+                    settings.WaterBalloon.SecondaryForces,
+                    ToUnity(settings.RightEndpoint)
+                );
+                bones.SecondaryLeft = left;
+                bones.SecondaryRight = right;
+            }
             return bones;
+        }
+
+        static Transform CreateChestFollow(Transform parent, Transform chest, string name)
+        {
+            var follow = new GameObject(name);
+            Undo.RegisterCreatedObjectUndo(follow, "Install OpenOPPB");
+            follow.transform.SetParent(parent, false);
+            follow.transform.position = chest.position;
+            follow.transform.rotation = chest.rotation;
+            var constraint = follow.AddComponent<VRCParentConstraint>();
+            AddSource(constraint, chest, 1f);
+            constraint.IsActive = true;
+            constraint.Locked = true;
+            constraint.GlobalWeight = 1f;
+            return follow.transform;
+        }
+
+        static Transform CreateSecondaryBone(
+            Transform parent,
+            string side,
+            Transform source,
+            PhysBoneForces forces,
+            Vector3 endpoint
+        )
+        {
+            var bone = new GameObject(side);
+            Undo.RegisterCreatedObjectUndo(bone, "Install OpenOPPB");
+            bone.transform.SetParent(parent, true);
+            bone.transform.position = source.position;
+            bone.transform.rotation = source.rotation;
+            PhysBoneFactory.Attach(bone, bone.transform, forces, string.Empty, endpoint);
+            return bone.transform;
         }
 
         static Transform CreateRestBone(
@@ -1013,6 +1125,8 @@ namespace Harukoto.OpenOPPB.Editor
             public Transform WeakGravityRight;
             public Transform StrongGravityLeft;
             public Transform StrongGravityRight;
+            public Transform SecondaryLeft;
+            public Transform SecondaryRight;
         }
     }
 }
