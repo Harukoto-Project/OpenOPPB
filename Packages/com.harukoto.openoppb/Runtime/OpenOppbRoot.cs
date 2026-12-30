@@ -30,5 +30,9 @@ namespace Harukoto.OpenOPPB
         public bool KeepExistingBreastPhysics;
         public string LeftPhysBoneParameter;
         public string RightPhysBoneParameter;
+        public bool UseNatuPyPreset;
+        public float NatuPyVolumeMl = 400f;
+        public string NatuPyCondition = "none";
+        public bool EnableWaterBalloon = true;
     }
 }

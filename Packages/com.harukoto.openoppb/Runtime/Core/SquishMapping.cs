@@ -1,3 +1,5 @@
+using System;
+
 namespace Harukoto.OpenOPPB
 {
     public static class SquishMapping
@@ -10,6 +12,29 @@ namespace Harukoto.OpenOPPB
             float squishAmount,
             float stretchAmount,
             float sideFlowAmount
+        )
+        {
+            return ScaleFromPhysBone(
+                squish,
+                stretch,
+                grabbed,
+                angle,
+                squishAmount,
+                stretchAmount,
+                sideFlowAmount,
+                0f
+            );
+        }
+
+        public static Vec3 ScaleFromPhysBone(
+            float squish,
+            float stretch,
+            bool grabbed,
+            float angle,
+            float squishAmount,
+            float stretchAmount,
+            float sideFlowAmount,
+            float volumePreserveStrength
         )
         {
             var squishClamped = Mathx.Clamp01(squish);
@@ -28,6 +53,12 @@ namespace Harukoto.OpenOPPB
                 - stretchClamped * stretchAmount * 0.45f
                 + angleClamped * sideFlowAmount;
             lengthScale = Mathx.Clamp(lengthScale, 0.62f, 1.35f);
+            radialScale = Mathx.Clamp(radialScale, 0.75f, 1.45f);
+            var conserved = 1f / (float)Math.Sqrt(lengthScale);
+            radialScale =
+                radialScale * (1f - Mathx.Clamp01(volumePreserveStrength))
+                + conserved * Mathx.Clamp01(volumePreserveStrength);
+            radialScale += angleClamped * Mathx.Clamp(sideFlowAmount, 0f, 0.6f) * 0.1f;
             radialScale = Mathx.Clamp(radialScale, 0.75f, 1.45f);
             return new Vec3(radialScale, radialScale, lengthScale);
         }

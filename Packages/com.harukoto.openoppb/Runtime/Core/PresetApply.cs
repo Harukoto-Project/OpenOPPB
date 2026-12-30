@@ -109,6 +109,10 @@ namespace Harukoto.OpenOPPB
             OverlayForces(target.Strong, source.Strong);
             OverlayForces(target.WeakGravity, source.WeakGravity);
             OverlayForces(target.StrongGravity, source.StrongGravity);
+            if (source.WaterBalloon != null)
+            {
+                target.WaterBalloon = source.WaterBalloon.Clone();
+            }
         }
 
         static void OverlayForces(PhysBoneForces target, PhysBoneForces source)
@@ -166,14 +170,18 @@ namespace Harukoto.OpenOPPB
             clone.SquishAmount = source.SquishAmount;
             clone.StretchAmount = source.StretchAmount;
             clone.SideFlowAmount = source.SideFlowAmount;
-            clone.Weak = CloneForces(source.Weak);
-            clone.Strong = CloneForces(source.Strong);
-            clone.WeakGravity = CloneForces(source.WeakGravity);
-            clone.StrongGravity = CloneForces(source.StrongGravity);
+            clone.Weak = CloneForcesPublic(source.Weak);
+            clone.Strong = CloneForcesPublic(source.Strong);
+            clone.WeakGravity = CloneForcesPublic(source.WeakGravity);
+            clone.StrongGravity = CloneForcesPublic(source.StrongGravity);
+            clone.WaterBalloon =
+                source.WaterBalloon == null
+                    ? new WaterBalloonSettings()
+                    : source.WaterBalloon.Clone();
             return clone;
         }
 
-        static PhysBoneForces CloneForces(PhysBoneForces source)
+        public static PhysBoneForces CloneForcesPublic(PhysBoneForces source)
         {
             var clone = new PhysBoneForces();
             if (source == null)

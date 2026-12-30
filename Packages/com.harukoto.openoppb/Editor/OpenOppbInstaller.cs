@@ -16,6 +16,10 @@ namespace Harukoto.OpenOPPB.Editor
         public Transform RightBone;
         public bool ApplyPresetIfAvailable;
         public bool KeepExistingBreastPhysics;
+        public bool UseNatuPyPreset;
+        public float NatuPyVolumeMl = 400f;
+        public string NatuPyCondition = "none";
+        public bool EnableWaterBalloon = true;
         public string ApiBaseUrl;
         public OppbSettings OverrideSettings;
     }
@@ -81,6 +85,15 @@ namespace Harukoto.OpenOPPB.Editor
                 rightLength
             );
             var settings = GenericDefaults.Compute(metrics);
+            if (request.UseNatuPyPreset)
+            {
+                var catalog = LoadNatuPyPresets();
+                settings = NatuPyPresetCatalog.ApplyTo(
+                    settings,
+                    catalog.Find(request.NatuPyVolumeMl, request.NatuPyCondition)
+                );
+                result.PresetSource = "natupy";
+            }
             var identity = AvatarIdentity.Capture(avatar, request.LeftBone, request.RightBone);
             if (request.ApplyPresetIfAvailable)
             {
@@ -96,7 +109,7 @@ namespace Harukoto.OpenOPPB.Editor
                     var bundled = BundledPresets.PickBySize(metrics.BreastSize);
                     settings = PresetApply.Merge(settings, bundled);
                     result.PresetSource = fetched.ReachedApi ? "bundled" : "generic";
-                    if (!fetched.ReachedApi)
+                    if (!fetched.ReachedApi && !request.UseNatuPyPreset)
                     {
                         settings = GenericDefaults.Compute(metrics);
                         result.PresetSource = "generic";
@@ -108,6 +121,15 @@ namespace Harukoto.OpenOPPB.Editor
             {
                 settings = PresetApply.Clone(request.OverrideSettings);
             }
+            if (settings.WaterBalloon == null)
+            {
+                settings.WaterBalloon = WaterBalloonSettings.CreateDefault(
+                    settings.Weak,
+                    settings.BreastSize,
+                    false
+                );
+            }
+            settings.WaterBalloon.Enabled = request.EnableWaterBalloon;
 
             Undo.IncrementCurrentGroup();
             var undo = Undo.GetCurrentGroup();
@@ -203,6 +225,14 @@ namespace Harukoto.OpenOPPB.Editor
             }
 
             return result;
+        }
+
+        static NatuPyPresetCatalog LoadNatuPyPresets()
+        {
+            var asset = Resources.Load<TextAsset>("OpenOppbNatuPyPresets");
+            return asset == null
+                ? new NatuPyPresetCatalog(null)
+                : NatuPyPresetCatalog.FromJson(asset.text);
         }
 
         public static string ValidateBones(Transform avatar, Transform left, Transform right)
@@ -672,6 +702,10 @@ namespace Harukoto.OpenOPPB.Editor
             root.KeepExistingBreastPhysics = request.KeepExistingBreastPhysics;
             root.LeftPhysBoneParameter = leftPrefix;
             root.RightPhysBoneParameter = rightPrefix;
+            root.UseNatuPyPreset = request.UseNatuPyPreset;
+            root.NatuPyVolumeMl = request.NatuPyVolumeMl;
+            root.NatuPyCondition = request.NatuPyCondition;
+            root.EnableWaterBalloon = request.EnableWaterBalloon;
         }
 
         static void RemoveExisting(Transform avatar)
@@ -817,7 +851,56 @@ namespace Harukoto.OpenOPPB.Editor
             variantsRoot.transform.Find("Strong").gameObject.SetActive(false);
             variantsRoot.transform.Find("WeakGravity").gameObject.SetActive(false);
             variantsRoot.transform.Find("StrongGravity").gameObject.SetActive(false);
+            if (settings.WaterBalloon != null && settings.WaterBalloon.Enabled)
+            {
+                var secondary = EnsureGroup(variantsRoot.transform, "WaterBalloonSecondary", true);
+                var chest =
+                    request.LeftBone.parent != null ? request.LeftBone.parent : request.LeftBone;
+                var follow = new GameObject("ChestFollow");
+                Undo.RegisterCreatedObjectUndo(follow, "Install OpenOPPB");
+                follow.transform.SetParent(secondary, false);
+                follow.transform.position = chest.position;
+                follow.transform.rotation = chest.rotation;
+                var constraint = follow.AddComponent<VRCParentConstraint>();
+                AddSource(constraint, chest, 1f);
+                constraint.IsActive = true;
+                constraint.Locked = true;
+                constraint.GlobalWeight = 1f;
+                var left = CreateSecondaryBone(
+                    follow.transform,
+                    "Left",
+                    request.LeftBone,
+                    settings.WaterBalloon.SecondaryForces,
+                    ToUnity(settings.LeftEndpoint)
+                );
+                var right = CreateSecondaryBone(
+                    follow.transform,
+                    "Right",
+                    request.RightBone,
+                    settings.WaterBalloon.SecondaryForces,
+                    ToUnity(settings.RightEndpoint)
+                );
+                bones.SecondaryLeft = left;
+                bones.SecondaryRight = right;
+            }
             return bones;
+        }
+
+        static Transform CreateSecondaryBone(
+            Transform parent,
+            string side,
+            Transform source,
+            PhysBoneForces forces,
+            Vector3 endpoint
+        )
+        {
+            var bone = new GameObject(side);
+            Undo.RegisterCreatedObjectUndo(bone, "Install OpenOPPB");
+            bone.transform.SetParent(parent, true);
+            bone.transform.position = source.position;
+            bone.transform.rotation = source.rotation;
+            PhysBoneFactory.Attach(bone, bone.transform, forces, string.Empty, endpoint);
+            return bone.transform;
         }
 
         static Transform CreateRestBone(
@@ -1013,6 +1096,8 @@ namespace Harukoto.OpenOPPB.Editor
             public Transform WeakGravityRight;
             public Transform StrongGravityLeft;
             public Transform StrongGravityRight;
+            public Transform SecondaryLeft;
+            public Transform SecondaryRight;
         }
     }
 }

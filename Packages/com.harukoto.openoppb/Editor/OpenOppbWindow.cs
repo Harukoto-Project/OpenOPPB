@@ -15,6 +15,10 @@ namespace Harukoto.OpenOPPB.Editor
         string _apiBaseUrl = PresetClient.DefaultBaseUrl;
         bool _tryPreset;
         bool _keepExistingBreastPhysics;
+        bool _useNatuPyPreset;
+        float _natuPyVolumeMl = 400f;
+        string _natuPyCondition = "none";
+        bool _enableWaterBalloon = true;
         Vector2 _scroll;
 
         void OnEnable()
@@ -136,6 +140,83 @@ namespace Harukoto.OpenOPPB.Editor
             }
 
             EditorGUILayout.Space();
+            EditorGUILayout.LabelField(
+                "標準プリセット（NatuPy・オフライン）",
+                EditorStyles.boldLabel
+            );
+            _useNatuPyPreset = EditorGUILayout.Toggle(
+                "NatuPy標準プリセットを使う（オフライン）",
+                _useNatuPyPreset
+            );
+            if (_useNatuPyPreset)
+            {
+                var volumes = new[]
+                {
+                    100f,
+                    200f,
+                    300f,
+                    400f,
+                    534.21f,
+                    635.07f,
+                    743.54f,
+                    859.93f,
+                    984.55f,
+                };
+                var labels = new[]
+                {
+                    "100mL",
+                    "200mL",
+                    "300mL",
+                    "400mL",
+                    "534.21mL",
+                    "635.07mL",
+                    "743.54mL",
+                    "859.93mL",
+                    "984.55mL",
+                };
+                var selected = 3;
+                for (var i = 0; i < volumes.Length; i++)
+                    if (Mathf.Abs(_natuPyVolumeMl - volumes[i]) < 0.01f)
+                        selected = i;
+                selected = EditorGUILayout.Popup("サイズ", selected, labels);
+                _natuPyVolumeMl = volumes[selected];
+                var conditions = new[] { "none", "bra", "sports", "bikini" };
+                var conditionLabels = new[] { "なし", "ブラ", "スポーツブラ", "ビキニ" };
+                var conditionIndex = System.Array.IndexOf(conditions, _natuPyCondition);
+                if (conditionIndex < 0)
+                    conditionIndex = 0;
+                _natuPyCondition = conditions[
+                    EditorGUILayout.Popup("条件", conditionIndex, conditionLabels)
+                ];
+                if (_natuPyCondition == "sports")
+                {
+                    var presetAsset = Resources.Load<TextAsset>("OpenOppbNatuPyPresets");
+                    var preset =
+                        presetAsset == null
+                            ? null
+                            : NatuPyPresetCatalog
+                                .FromJson(presetAsset.text)
+                                .Find(_natuPyVolumeMl, _natuPyCondition);
+                    EditorGUILayout.HelpBox(
+                        preset != null
+                            ? preset.ReliabilityNote
+                            : "スポーツブラ条件の信頼性は低めです。",
+                        MessageType.Warning
+                    );
+                }
+            }
+
+            _enableWaterBalloon = EditorGUILayout.Toggle(
+                "水風船モーション（二次揺れ＋体積保存つぶれ・伸び）",
+                _enableWaterBalloon
+            );
+            if (_keepExistingBreastPhysics && _enableWaterBalloon)
+                EditorGUILayout.HelpBox(
+                    "併用モードでは体積保存つぶれ・伸びのみ適用されます。",
+                    MessageType.Info
+                );
+
+            EditorGUILayout.Space();
             EditorGUILayout.LabelField("プリセット作成補助", EditorStyles.boldLabel);
             EditorGUILayout.HelpBox(
                 "インストール後、シーン上のハンドルで位置とサイズを調整できます。レポート送信は任意です。",
@@ -184,6 +265,10 @@ namespace Harukoto.OpenOPPB.Editor
             var installedRoot = installed != null ? installed.GetComponent<OpenOppbRoot>() : null;
             _keepExistingBreastPhysics =
                 installedRoot != null && installedRoot.KeepExistingBreastPhysics;
+            _useNatuPyPreset = installedRoot != null && installedRoot.UseNatuPyPreset;
+            _natuPyVolumeMl = installedRoot != null ? installedRoot.NatuPyVolumeMl : 400f;
+            _natuPyCondition = installedRoot != null ? installedRoot.NatuPyCondition : "none";
+            _enableWaterBalloon = installedRoot == null || installedRoot.EnableWaterBalloon;
         }
 
         void RunInstall(bool tryPreset)
@@ -206,6 +291,10 @@ namespace Harukoto.OpenOPPB.Editor
             request.RightBone = _rightBone;
             request.ApplyPresetIfAvailable = tryPreset || _tryPreset;
             request.KeepExistingBreastPhysics = _keepExistingBreastPhysics;
+            request.UseNatuPyPreset = _useNatuPyPreset;
+            request.NatuPyVolumeMl = _natuPyVolumeMl;
+            request.NatuPyCondition = _natuPyCondition;
+            request.EnableWaterBalloon = _enableWaterBalloon;
             request.ApiBaseUrl = _apiBaseUrl;
             var result = OpenOppbInstaller.Install(request);
             _status = result.Message;

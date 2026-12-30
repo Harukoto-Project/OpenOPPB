@@ -1,3 +1,4 @@
+using System.IO;
 using Harukoto.OpenOPPB;
 using Xunit;
 
@@ -127,6 +128,83 @@ namespace OpenOppb.Core.Tests
             Assert.Equal(first, second);
             Assert.NotEqual(first, renamedBones);
             Assert.Equal(64, first.Length);
+        }
+
+        [Fact]
+        public void GeneratedNatuPyCatalogHasAllPresetsAndReliabilityFlags()
+        {
+            var path = PresetPath();
+            var catalog = NatuPyPresetCatalog.FromJson(File.ReadAllText(path));
+            var presets = catalog.GetAll();
+            Assert.Equal(36, presets.Length);
+            foreach (var preset in presets)
+            {
+                Assert.InRange(preset.Omega0Hz, 0.2f, 8f);
+                Assert.InRange(preset.Zeta, 0.02f, 0.95f);
+                Assert.InRange(preset.Pull, 0f, 1f);
+                Assert.InRange(preset.Spring, 0f, 1f);
+                Assert.InRange(preset.Momentum, 0f, 1f);
+                Assert.InRange(preset.Stiffness, 0f, 1f);
+                Assert.InRange(preset.Immobile, 0f, 1f);
+                Assert.NotNull(preset.WaterBalloon);
+                Assert.InRange(preset.WaterBalloon.SecondaryBlendWeight, 0f, 1f);
+                Assert.InRange(preset.WaterBalloon.SecondaryOmegaRatio, 0.2f, 2f);
+                Assert.InRange(preset.WaterBalloon.VolumePreserveStrength, 0f, 1f);
+                Assert.Equal(preset.Condition == "sports", preset.LowReliability);
+                Assert.Equal(
+                    preset.Condition == "sports",
+                    !string.IsNullOrEmpty(preset.ReliabilityNote)
+                );
+            }
+        }
+
+        [Fact]
+        public void SquishVolumePreservationKeepsApproximateVolume()
+        {
+            var scale = SquishMapping.ScaleFromPhysBone(
+                0.8f,
+                0.1f,
+                false,
+                0f,
+                0.2f,
+                0.12f,
+                0.1f,
+                1f
+            );
+            Assert.InRange(scale.X * scale.X * scale.Z, 0.97f, 1.03f);
+        }
+
+        [Fact]
+        public void NatuPyApplyCopiesSettingsWithoutMutatingGeneric()
+        {
+            var generic = GenericDefaults.Compute(GenericDefaults.FallbackMetrics());
+            var before = generic.Weak.Pull;
+            var catalog = NatuPyPresetCatalog.FromJson(File.ReadAllText(PresetPath()));
+            var preset = catalog.Find(400f, "none");
+            var applied = NatuPyPresetCatalog.ApplyTo(generic, preset);
+            Assert.Equal(before, generic.Weak.Pull);
+            Assert.Equal(preset.Pull, applied.Weak.Pull);
+            Assert.Equal(
+                preset.WaterBalloon.SecondaryBlendWeight,
+                applied.WaterBalloon.SecondaryBlendWeight
+            );
+            Assert.NotSame(generic.WaterBalloon, applied.WaterBalloon);
+        }
+
+        static string PresetPath()
+        {
+            var directory = new DirectoryInfo(Directory.GetCurrentDirectory());
+            while (directory != null)
+            {
+                var path = Path.Combine(
+                    directory.FullName,
+                    "Packages/com.harukoto.openoppb/Runtime/Resources/OpenOppbNatuPyPresets.json"
+                );
+                if (File.Exists(path))
+                    return path;
+                directory = directory.Parent;
+            }
+            throw new FileNotFoundException("OpenOppbNatuPyPresets.json");
         }
     }
 }

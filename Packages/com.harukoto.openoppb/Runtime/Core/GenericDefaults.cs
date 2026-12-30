@@ -58,6 +58,11 @@ namespace Harukoto.OpenOPPB
             settings.SquishAmount = Mathx.Clamp(0.16f + 0.08f * metrics.BreastSize, 0.12f, 0.32f);
             settings.StretchAmount = Mathx.Clamp(0.10f + 0.06f * metrics.BreastSize, 0.08f, 0.24f);
             settings.SideFlowAmount = Mathx.Clamp(0.08f + 0.05f * metrics.BreastSize, 0.06f, 0.20f);
+            settings.WaterBalloon = WaterBalloonSettings.CreateDefault(
+                settings.Weak,
+                metrics.BreastSize,
+                false
+            );
             return settings;
         }
 

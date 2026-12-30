@@ -179,11 +179,22 @@ namespace Harukoto.OpenOPPB.Editor
             AddSource(constraint, FindVariant(variants, "WeakGravity", left), 0f);
             AddSource(constraint, FindVariant(variants, "StrongGravity", left), 0f);
             AddSource(constraint, FindVariant(variants, "Off", left), 0f);
+            var secondary = FindSecondaryVariant(variants, left);
+            if (secondary != null)
+            {
+                AddSource(constraint, secondary, 0f);
+            }
             constraint.IsActive = true;
             constraint.Locked = true;
             constraint.GlobalWeight = 1f;
             marker = bone.gameObject.AddComponent<OpenOppbMarker>();
             marker.Kind = OpenOppbInstaller.MarkerKindParent;
+        }
+
+        static Transform FindSecondaryVariant(Transform variants, bool left)
+        {
+            var group = variants.Find("WaterBalloonSecondary/ChestFollow");
+            return group != null ? group.Find(left ? "Left" : "Right") : null;
         }
 
         static void AssignKeepPhysBoneParameter(
