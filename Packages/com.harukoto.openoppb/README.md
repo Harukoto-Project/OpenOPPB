@@ -12,4 +12,4 @@ NatuPy作者から「大人のキャラクター専用」とのお願いがあ�
 
 ## 水風船モーション
 
-水風船モーションは二次揺れPhysBoneと体積保存つぶれ・伸びを組み合わせます。通常モードではPhysBoneが片側+1、両側合計+2、Constraintが合計+1、同期Expressionパラメータは+0bitです。既存胸PhysBoneとの併用モードでは二次揺れを作らず、増加リソースはPhysBone+0、Constraint+0、同期Expressionパラメータ+0bitです。
+水風船モーションは常に有効です。通常モードでは二次揺れPhysBoneと体積保存つぶれ・伸びを適用します。PhysBoneは片側+1、両側合計+2、Constraintは通常合計+1です。左右の胸ボーンの親が異なる場合はConstraintが合計+2になります。同期Expressionパラメータは+0bitです。既存胸PhysBoneとの併用モードでは体積保存つぶれ・伸びのみを適用し、PhysBone+0、Constraint+0、同期Expressionパラメータ+0bitです。

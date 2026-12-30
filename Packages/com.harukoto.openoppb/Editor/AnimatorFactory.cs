@@ -86,7 +86,7 @@ namespace Harukoto.OpenOPPB.Editor
                     leftBonePath,
                     rightBonePath,
                     settings.WaterBalloon,
-                    settings.WaterBalloon != null && settings.WaterBalloon.Enabled
+                    settings.WaterBalloon != null
                 );
                 BuildDeformLayer(
                     controller,
@@ -201,6 +201,16 @@ namespace Harukoto.OpenOPPB.Editor
                     typeof(GameObject),
                     "m_IsActive",
                     active
+                );
+            }
+            if (hasSecondary)
+            {
+                SetConstant(
+                    clip,
+                    "OpenOPPB/Variants/WaterBalloonSecondary",
+                    typeof(GameObject),
+                    "m_IsActive",
+                    mode == 0 ? 0f : 1f
                 );
             }
 
@@ -773,9 +783,7 @@ namespace Harukoto.OpenOPPB.Editor
                 settings.SquishAmount,
                 settings.StretchAmount,
                 settings.SideFlowAmount,
-                settings.WaterBalloon != null && settings.WaterBalloon.Enabled
-                    ? settings.WaterBalloon.VolumePreserveStrength
-                    : 0f
+                settings.WaterBalloon != null ? settings.WaterBalloon.VolumePreserveStrength : 0f
             );
             var gravity = Vector3.one;
             if (includeGravity)

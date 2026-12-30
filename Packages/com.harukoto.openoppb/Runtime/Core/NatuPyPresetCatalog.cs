@@ -80,7 +80,7 @@ namespace Harukoto.OpenOPPB
             result.BreastSize = Mathx.Clamp(preset.VolumeMl / 400f, 0.3f, 2.5f);
             result.WaterBalloon =
                 preset.WaterBalloon == null
-                    ? WaterBalloonSettings.CreateDefault(primary, result.BreastSize, false)
+                    ? WaterBalloonSettings.CreateDefault(primary, result.BreastSize)
                     : preset.WaterBalloon.Clone();
             result.WaterBalloon.SecondaryForces.Radius = result.ColliderRadius;
             return result;

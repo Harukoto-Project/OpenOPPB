@@ -29,7 +29,7 @@ namespace Harukoto.OpenOPPB
             Strong = new PhysBoneForces();
             WeakGravity = new PhysBoneForces();
             StrongGravity = new PhysBoneForces();
-            WaterBalloon = new WaterBalloonSettings();
+            WaterBalloon = null;
         }
     }
 }

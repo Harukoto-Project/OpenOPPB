@@ -19,7 +19,6 @@ namespace Harukoto.OpenOPPB.Editor
         public bool UseNatuPyPreset;
         public float NatuPyVolumeMl = 400f;
         public string NatuPyCondition = "none";
-        public bool EnableWaterBalloon = true;
         public string ApiBaseUrl;
         public OppbSettings OverrideSettings;
     }
@@ -106,13 +105,16 @@ namespace Harukoto.OpenOPPB.Editor
                 }
                 else
                 {
-                    var bundled = BundledPresets.PickBySize(metrics.BreastSize);
-                    settings = PresetApply.Merge(settings, bundled);
-                    result.PresetSource = fetched.ReachedApi ? "bundled" : "generic";
-                    if (!fetched.ReachedApi && !request.UseNatuPyPreset)
+                    if (!request.UseNatuPyPreset)
                     {
-                        settings = GenericDefaults.Compute(metrics);
-                        result.PresetSource = "generic";
+                        var bundled = BundledPresets.PickBySize(metrics.BreastSize);
+                        settings = PresetApply.Merge(settings, bundled);
+                        result.PresetSource = fetched.ReachedApi ? "bundled" : "generic";
+                        if (!fetched.ReachedApi)
+                        {
+                            settings = GenericDefaults.Compute(metrics);
+                            result.PresetSource = "generic";
+                        }
                     }
                 }
             }
@@ -121,15 +123,13 @@ namespace Harukoto.OpenOPPB.Editor
             {
                 settings = PresetApply.Clone(request.OverrideSettings);
             }
-            if (settings.WaterBalloon == null)
+            if (settings.WaterBalloon == null || settings.WaterBalloon.SecondaryForces == null)
             {
                 settings.WaterBalloon = WaterBalloonSettings.CreateDefault(
                     settings.Weak,
-                    settings.BreastSize,
-                    false
+                    settings.BreastSize
                 );
             }
-            settings.WaterBalloon.Enabled = request.EnableWaterBalloon;
 
             Undo.IncrementCurrentGroup();
             var undo = Undo.GetCurrentGroup();
@@ -705,7 +705,6 @@ namespace Harukoto.OpenOPPB.Editor
             root.UseNatuPyPreset = request.UseNatuPyPreset;
             root.NatuPyVolumeMl = request.NatuPyVolumeMl;
             root.NatuPyCondition = request.NatuPyCondition;
-            root.EnableWaterBalloon = request.EnableWaterBalloon;
         }
 
         static void RemoveExisting(Transform avatar)
@@ -851,30 +850,27 @@ namespace Harukoto.OpenOPPB.Editor
             variantsRoot.transform.Find("Strong").gameObject.SetActive(false);
             variantsRoot.transform.Find("WeakGravity").gameObject.SetActive(false);
             variantsRoot.transform.Find("StrongGravity").gameObject.SetActive(false);
-            if (settings.WaterBalloon != null && settings.WaterBalloon.Enabled)
+            if (settings.WaterBalloon != null)
             {
                 var secondary = EnsureGroup(variantsRoot.transform, "WaterBalloonSecondary", true);
-                var chest =
+                var leftChest =
                     request.LeftBone.parent != null ? request.LeftBone.parent : request.LeftBone;
-                var follow = new GameObject("ChestFollow");
-                Undo.RegisterCreatedObjectUndo(follow, "Install OpenOPPB");
-                follow.transform.SetParent(secondary, false);
-                follow.transform.position = chest.position;
-                follow.transform.rotation = chest.rotation;
-                var constraint = follow.AddComponent<VRCParentConstraint>();
-                AddSource(constraint, chest, 1f);
-                constraint.IsActive = true;
-                constraint.Locked = true;
-                constraint.GlobalWeight = 1f;
+                var rightChest =
+                    request.RightBone.parent != null ? request.RightBone.parent : request.RightBone;
+                var leftFollow = CreateChestFollow(secondary, leftChest, "ChestFollow");
+                var rightFollow =
+                    leftChest == rightChest
+                        ? leftFollow
+                        : CreateChestFollow(secondary, rightChest, "ChestFollowRight");
                 var left = CreateSecondaryBone(
-                    follow.transform,
+                    leftFollow,
                     "Left",
                     request.LeftBone,
                     settings.WaterBalloon.SecondaryForces,
                     ToUnity(settings.LeftEndpoint)
                 );
                 var right = CreateSecondaryBone(
-                    follow.transform,
+                    rightFollow,
                     "Right",
                     request.RightBone,
                     settings.WaterBalloon.SecondaryForces,
@@ -884,6 +880,21 @@ namespace Harukoto.OpenOPPB.Editor
                 bones.SecondaryRight = right;
             }
             return bones;
+        }
+
+        static Transform CreateChestFollow(Transform parent, Transform chest, string name)
+        {
+            var follow = new GameObject(name);
+            Undo.RegisterCreatedObjectUndo(follow, "Install OpenOPPB");
+            follow.transform.SetParent(parent, false);
+            follow.transform.position = chest.position;
+            follow.transform.rotation = chest.rotation;
+            var constraint = follow.AddComponent<VRCParentConstraint>();
+            AddSource(constraint, chest, 1f);
+            constraint.IsActive = true;
+            constraint.Locked = true;
+            constraint.GlobalWeight = 1f;
+            return follow.transform;
         }
 
         static Transform CreateSecondaryBone(

@@ -33,6 +33,5 @@ namespace Harukoto.OpenOPPB
         public bool UseNatuPyPreset;
         public float NatuPyVolumeMl = 400f;
         public string NatuPyCondition = "none";
-        public bool EnableWaterBalloon = true;
     }
 }

@@ -58,7 +58,11 @@ namespace Harukoto.OpenOPPB
             radialScale =
                 radialScale * (1f - Mathx.Clamp01(volumePreserveStrength))
                 + conserved * Mathx.Clamp01(volumePreserveStrength);
-            radialScale += angleClamped * Mathx.Clamp(sideFlowAmount, 0f, 0.6f) * 0.1f;
+            radialScale +=
+                angleClamped
+                * Mathx.Clamp(sideFlowAmount, 0f, 0.6f)
+                * 0.1f
+                * Mathx.Clamp01(volumePreserveStrength);
             radialScale = Mathx.Clamp(radialScale, 0.75f, 1.45f);
             return new Vec3(radialScale, radialScale, lengthScale);
         }

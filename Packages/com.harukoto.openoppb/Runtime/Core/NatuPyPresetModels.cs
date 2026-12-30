@@ -85,15 +85,13 @@ namespace Harukoto.OpenOPPB
             var w = d.ContainsKey("WaterBalloon")
                 ? d["WaterBalloon"] as Dictionary<string, object>
                 : null;
-            p.WaterBalloon = new WaterBalloonSettings();
+            p.WaterBalloon = w == null ? null : new WaterBalloonSettings();
             if (w != null)
             {
-                p.WaterBalloon.Enabled = Boolean(w, "Enabled");
                 p.WaterBalloon.SecondaryBlendWeight = Number(w, "SecondaryBlendWeight");
                 p.WaterBalloon.SecondaryOmegaRatio = Number(w, "SecondaryOmegaRatio");
                 p.WaterBalloon.SecondaryZetaRatio = Number(w, "SecondaryZetaRatio");
                 p.WaterBalloon.VolumePreserveStrength = Number(w, "VolumePreserveStrength");
-                p.WaterBalloon.AfterglowBoost = Number(w, "AfterglowBoost");
                 var f = w.ContainsKey("SecondaryForces")
                     ? w["SecondaryForces"] as Dictionary<string, object>
                     : null;

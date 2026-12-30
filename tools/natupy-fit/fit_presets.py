@@ -158,7 +158,7 @@ def main():
             water = {"Enabled": True, "SecondaryBlendWeight": round((0.20 if contained else 0.28) * (0.82 + 0.18 * min(size, 1.5)), 6),
                      "SecondaryOmegaRatio": 0.74 if contained else 0.76, "SecondaryZetaRatio": 0.73 if contained else 0.63,
                      "VolumePreserveStrength": round(max(0.62, min(0.85, 0.62 + 0.16 * min(size, 1.45))), 6),
-                     "AfterglowBoost": 0.18, "SecondaryForces": forces(omega0_hz * (0.74 if contained else 0.76), zeta * (0.73 if contained else 0.63), size, gain)}
+                     "SecondaryForces": forces(omega0_hz * (0.74 if contained else 0.76), zeta * (0.73 if contained else 0.63), size, gain)}
             sports = condition == "sports"
             walk, run, jump = (peak(responses[m][0]) for m in ("walk", "run", "jump"))
             entry = {"VolumeMl": volume, "Condition": condition, "LowReliability": sports,

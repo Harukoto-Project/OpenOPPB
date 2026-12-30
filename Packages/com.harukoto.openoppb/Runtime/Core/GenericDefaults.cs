@@ -60,8 +60,7 @@ namespace Harukoto.OpenOPPB
             settings.SideFlowAmount = Mathx.Clamp(0.08f + 0.05f * metrics.BreastSize, 0.06f, 0.20f);
             settings.WaterBalloon = WaterBalloonSettings.CreateDefault(
                 settings.Weak,
-                metrics.BreastSize,
-                false
+                metrics.BreastSize
             );
             return settings;
         }

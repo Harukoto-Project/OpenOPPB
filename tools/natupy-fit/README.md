@@ -21,3 +21,5 @@
 4. `Packages/com.harukoto.openoppb/Runtime/Resources/OpenOppbNatuPyPresets.json`が更新され、レポートに36組のフィット値と誤差が出力されたことを確認します。
 
 この処理はNatuPyを`--natupy-dir`から読み込みます。NatuPyのファイルをOpenOPPBへコピーしません。
+
+同梱プリセットの生成元は[NatuPy](https://github.com/mino-minomushi/NatuPy)のコミット`534d8fec3f7889a4628ad308ebef43e2917c99d5`です。

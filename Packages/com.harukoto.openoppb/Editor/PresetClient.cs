@@ -199,6 +199,7 @@ namespace Harukoto.OpenOPPB.Editor
             }
 
             var settings = new OppbSettings();
+            settings.WaterBalloon = null;
             settings.BreastSize = dto.breastSize;
             settings.ColliderRadius = dto.colliderRadius;
             settings.JiggleStrength = dto.jiggleStrength;

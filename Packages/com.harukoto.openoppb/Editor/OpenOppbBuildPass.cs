@@ -193,8 +193,21 @@ namespace Harukoto.OpenOPPB.Editor
 
         static Transform FindSecondaryVariant(Transform variants, bool left)
         {
-            var group = variants.Find("WaterBalloonSecondary/ChestFollow");
-            return group != null ? group.Find(left ? "Left" : "Right") : null;
+            var secondary = variants.Find("WaterBalloonSecondary");
+            if (secondary == null)
+            {
+                return null;
+            }
+
+            var group = secondary.Find("ChestFollow");
+            var variant = group != null ? group.Find(left ? "Left" : "Right") : null;
+            if (variant != null || left)
+            {
+                return variant;
+            }
+
+            group = secondary.Find("ChestFollowRight");
+            return group != null ? group.Find("Right") : null;
         }
 
         static void AssignKeepPhysBoneParameter(

@@ -18,7 +18,6 @@ namespace Harukoto.OpenOPPB.Editor
         bool _useNatuPyPreset;
         float _natuPyVolumeMl = 400f;
         string _natuPyCondition = "none";
-        bool _enableWaterBalloon = true;
         Vector2 _scroll;
 
         void OnEnable()
@@ -206,11 +205,7 @@ namespace Harukoto.OpenOPPB.Editor
                 }
             }
 
-            _enableWaterBalloon = EditorGUILayout.Toggle(
-                "水風船モーション（二次揺れ＋体積保存つぶれ・伸び）",
-                _enableWaterBalloon
-            );
-            if (_keepExistingBreastPhysics && _enableWaterBalloon)
+            if (_keepExistingBreastPhysics)
                 EditorGUILayout.HelpBox(
                     "併用モードでは体積保存つぶれ・伸びのみ適用されます。",
                     MessageType.Info
@@ -268,7 +263,6 @@ namespace Harukoto.OpenOPPB.Editor
             _useNatuPyPreset = installedRoot != null && installedRoot.UseNatuPyPreset;
             _natuPyVolumeMl = installedRoot != null ? installedRoot.NatuPyVolumeMl : 400f;
             _natuPyCondition = installedRoot != null ? installedRoot.NatuPyCondition : "none";
-            _enableWaterBalloon = installedRoot == null || installedRoot.EnableWaterBalloon;
         }
 
         void RunInstall(bool tryPreset)
@@ -294,7 +288,6 @@ namespace Harukoto.OpenOPPB.Editor
             request.UseNatuPyPreset = _useNatuPyPreset;
             request.NatuPyVolumeMl = _natuPyVolumeMl;
             request.NatuPyCondition = _natuPyCondition;
-            request.EnableWaterBalloon = _enableWaterBalloon;
             request.ApiBaseUrl = _apiBaseUrl;
             var result = OpenOppbInstaller.Install(request);
             _status = result.Message;

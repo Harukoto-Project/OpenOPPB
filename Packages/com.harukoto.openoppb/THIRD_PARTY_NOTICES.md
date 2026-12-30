@@ -2,6 +2,9 @@
 
 ## NatuPy
 
+Source: https://github.com/mino-minomushi/NatuPy
+Preset source revision: 534d8fec3f7889a4628ad308ebef43e2917c99d5
+
 Copyright (c) 2026 るー (@ru__ru__ru__ru)
 
 MIT License
