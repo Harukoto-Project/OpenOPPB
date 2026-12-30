@@ -1,3 +1,4 @@
+using System;
 using Harukoto.OpenOPPB;
 using nadena.dev.modular_avatar.core;
 using UnityEditor;
@@ -86,12 +87,26 @@ namespace Harukoto.OpenOPPB.Editor
             var settings = GenericDefaults.Compute(metrics);
             if (request.UseNatuPyPreset)
             {
-                var catalog = LoadNatuPyPresets();
-                settings = NatuPyPresetCatalog.ApplyTo(
-                    settings,
-                    catalog.Find(request.NatuPyVolumeMl, request.NatuPyCondition)
-                );
-                result.PresetSource = "natupy";
+                try
+                {
+                    var catalog = LoadNatuPyPresets();
+                    var preset = catalog.Find(request.NatuPyVolumeMl, request.NatuPyCondition);
+                    if (preset != null)
+                    {
+                        settings = NatuPyPresetCatalog.ApplyTo(settings, preset);
+                        result.PresetSource = "natupy";
+                    }
+                    else
+                    {
+                        Debug.LogWarning(
+                            "NatuPyプリセットが見つからないため、汎用設定を使用します。"
+                        );
+                    }
+                }
+                catch (Exception)
+                {
+                    Debug.LogWarning("NatuPyプリセットを読み込めないため、汎用設定を使用します。");
+                }
             }
             var identity = AvatarIdentity.Capture(avatar, request.LeftBone, request.RightBone);
             if (request.ApplyPresetIfAvailable)
@@ -230,9 +245,12 @@ namespace Harukoto.OpenOPPB.Editor
         static NatuPyPresetCatalog LoadNatuPyPresets()
         {
             var asset = Resources.Load<TextAsset>("OpenOppbNatuPyPresets");
-            return asset == null
-                ? new NatuPyPresetCatalog(null)
-                : NatuPyPresetCatalog.FromJson(asset.text);
+            if (asset == null)
+            {
+                throw new InvalidOperationException("同梱プリセットがありません。");
+            }
+
+            return NatuPyPresetCatalog.FromJson(asset.text);
         }
 
         public static string ValidateBones(Transform avatar, Transform left, Transform right)

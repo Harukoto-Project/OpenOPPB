@@ -35,30 +35,17 @@ namespace Harukoto.OpenOPPB
                 0.02f,
                 0.95f
             );
-            result.SecondaryForces.Pull = Mathx.Clamp(
-                1f
-                    - (float)
-                        Math.Exp(
-                            -2f
-                                * Math.PI
-                                * result.SecondaryForces.Omega0Hz
-                                * result.SecondaryForces.Zeta
-                                / 20f
-                        ),
-                0f,
-                1f
+            var mapped = SpringDamperMapping.Map(
+                result.SecondaryForces.Omega0Hz,
+                result.SecondaryForces.Zeta,
+                1f,
+                source.Radius,
+                false
             );
-            result.SecondaryForces.Spring = Mathx.Clamp(
-                result.SecondaryForces.Omega0Hz / 8f,
-                0f,
-                1f
-            );
-            result.SecondaryForces.Momentum = Mathx.Clamp(1f - result.SecondaryForces.Zeta, 0f, 1f);
-            result.SecondaryForces.Stiffness = Mathx.Clamp(
-                source.Stiffness * result.SecondaryZetaRatio,
-                0f,
-                1f
-            );
+            result.SecondaryForces.Pull = mapped.Pull;
+            result.SecondaryForces.Spring = mapped.Spring;
+            result.SecondaryForces.Momentum = mapped.Momentum;
+            result.SecondaryForces.Stiffness = mapped.Stiffness;
             return result;
         }
 
