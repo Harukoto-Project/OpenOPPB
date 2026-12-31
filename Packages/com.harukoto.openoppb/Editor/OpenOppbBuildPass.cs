@@ -28,11 +28,23 @@ namespace Harukoto.OpenOPPB.Editor
             InPhase(BuildPhase.Transforming)
                 .BeforePlugin("nadena.dev.modular-avatar")
                 .Run("OpenOPPB", ctx => OpenOppbBuildPass.Apply(ctx.AvatarRootObject));
+
+            InPhase(BuildPhase.Optimizing)
+                .AfterPlugin("nadena.dev.modular-avatar")
+                .Run(
+                    "Remove OpenOPPB components",
+                    ctx => OpenOppbBuildPass.RemoveComponents(ctx.AvatarRootObject)
+                );
         }
     }
 
     public static class OpenOppbBuildPass
     {
+        public static void RemoveComponents(GameObject avatarRoot)
+        {
+            OpenOppbComponentCleanup.RemoveComponents(avatarRoot);
+        }
+
         public static void Apply(GameObject avatarRoot)
         {
             if (avatarRoot == null)
