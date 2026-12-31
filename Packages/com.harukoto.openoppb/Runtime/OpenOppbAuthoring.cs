@@ -1,10 +1,11 @@
 using UnityEngine;
+using VRC.SDKBase;
 
 namespace Harukoto.OpenOPPB
 {
     [DisallowMultipleComponent]
     [AddComponentMenu("")]
-    public sealed class OpenOppbAuthoring : MonoBehaviour
+    public sealed class OpenOppbAuthoring : MonoBehaviour, IEditorOnly
     {
         public Transform LeftHandle;
         public Transform RightHandle;

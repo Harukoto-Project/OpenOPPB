@@ -13,4 +13,22 @@
   <ItemGroup>
     <ProjectReference Include="..\OpenOppb.Core\OpenOppb.Core.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <Compile
+      Include="..\..\Packages\com.harukoto.openoppb\Runtime\OpenOppbAuthoring.cs"
+      Link="BuildCleanup\OpenOppbAuthoring.cs"
+    />
+    <Compile
+      Include="..\..\Packages\com.harukoto.openoppb\Runtime\OpenOppbMarker.cs"
+      Link="BuildCleanup\OpenOppbMarker.cs"
+    />
+    <Compile
+      Include="..\..\Packages\com.harukoto.openoppb\Runtime\OpenOppbRoot.cs"
+      Link="BuildCleanup\OpenOppbRoot.cs"
+    />
+    <Compile
+      Include="..\..\Packages\com.harukoto.openoppb\Editor\OpenOppbComponentCleanup.cs"
+      Link="BuildCleanup\OpenOppbComponentCleanup.cs"
+    />
+  </ItemGroup>
 </Project>

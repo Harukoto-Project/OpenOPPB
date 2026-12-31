@@ -1,10 +1,11 @@
 using UnityEngine;
+using VRC.SDKBase;
 
 namespace Harukoto.OpenOPPB
 {
     [DisallowMultipleComponent]
     [AddComponentMenu("")]
-    public sealed class OpenOppbRoot : MonoBehaviour
+    public sealed class OpenOppbRoot : MonoBehaviour, IEditorOnly
     {
         public string AvatarName;
         public string IdentityHash;
